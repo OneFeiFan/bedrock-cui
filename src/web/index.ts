@@ -15,7 +15,7 @@ import { compileNamespace } from '../mc/compile.js'
 import type { LintIssue } from '../mc/lint.js'
 import { GLYPH_HEIGHT, LINE_HEIGHT, boldExtra, charWidth, usesUnifont } from '../font/metrics.js'
 import { BEDROCK_COLORS, PLAIN, parseRich, type RunStyle } from '../font/rich.js'
-import { drawText, loadPixelFonts, type PixelFonts } from './pixelFont.js'
+import { drawText, hasGlyph, loadPixelFonts, loadUnifont, type PixelFonts } from './pixelFont.js'
 import { GlyphSheet } from '../core/glyphs.js'
 
 export { loadPixelFonts, drawText, type PixelFonts } from './pixelFont.js'
@@ -45,8 +45,10 @@ export interface PreviewOptions {
     /**
      * 像素字体（照游戏画文字）：Unifont（.hex / .hex.gz）与 Minecraft 默认字体 ascii.png 的地址。
      * 由 scripts/fetch-fonts.mjs 准备；不给或加载失败就退回系统字体。
+     * unifontFallback：完整 Unifont 的地址。unifont 给的是只含部分字的子集时，遇到子集里没有的字才加载它
+     * （手册网站的在线示例这样做：子集只有示例里用到的字，免得每个页面都下载约 1 MB 的完整字体）。
      */
-    fonts?: { unifont?: string, ascii?: string }
+    fonts?: { unifont?: string, ascii?: string, unifontFallback?: string }
 }
 
 export interface Preview {
@@ -172,7 +174,12 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     const clock = signal(0)
     let animStart = performance.now(), animFrame = 0
     const hasAnims = (list: RNode[]): boolean => list.some((n) => (n.props.anims as unknown[] | undefined)?.some((a) => typeof a !== 'string') || hasAnims(n.children) || Object.values(n.slots ?? {}).some(hasAnims))
-    const tick = () => { clock.value = (performance.now() - animStart) / 1000; animFrame = requestAnimationFrame(tick) }
+    /**
+     * 预览不在屏幕上时（滚出视口）不推进动画：先前动画一直逐帧重画，滚走之后仍占着主线程（手机上空闲时 CPU 占用近 90%）。
+     * 时钟按真实时间计算，回到屏幕时接着走——与游戏中动画按时间播放一致
+     */
+    let onScreen = true, disposed = false
+    const tick = () => { clock.value = (performance.now() - animStart) / 1000; animFrame = onScreen ? requestAnimationFrame(tick) : 0 }
     /** 滚动区域的滚动量（路径 → 像素） */
     const scrolls = signal<Record<string, number>>({})
     const flags = signal<Record<string, boolean>>({})
@@ -229,20 +236,48 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         return `polygon(${l} ${t}, ${r} ${t}, ${r} ${bt}, ${l} ${bt})`
     }
 
+    /**
+     * 元素的内容（贴图、九宫格、文字画布）由这些决定。重画时内容没变的元素直接复用，只更新位置——
+     * 先前每次重画（动画每一帧）都删掉全部元素、重新逐点画每一段文字
+     */
+    const contentKey = (b: Box): string => {
+        const n = b.node, t = textures[b.texture ?? '']
+        return JSON.stringify([n.type, b.texture ?? null, n.type === 'image' && !b.texture && isExpr(n.props.texture), n.props.color ?? null,
+            b.nineslice ?? null, b.slice ?? null, t && b.nineslice !== undefined ? degenerate(b, t) : null,
+            n.type === 'label' ? [b.lines ?? [], !!n.props.shadow, n.props.align ?? null, b.rect.w, n.props.fontScale ?? null, n.props.lineSpacing ?? null] : null])
+    }
+    /**
+     * 位置、尺寸、层级、透明度与裁剪：每次重画都重新计算（动画会逐帧改变它们），只在值变了时才写——
+     * 动画中通常只有少数元素在动，写入相同的值也会让浏览器重新计算样式
+     */
+    const place = (d: HTMLElement, b: Box): void => {
+        const n = b.node, area = b.draw ?? b.rect, s = d.style
+        const set = (k: 'left' | 'top' | 'width' | 'height' | 'zIndex' | 'opacity' | 'clipPath', v: string) => { if (s[k] !== v) s[k] = v }
+        set('left', S(area.x)); set('top', S(area.y)); set('width', S(area.w)); set('height', S(area.h)); set('zIndex', String(1000 + b.z))
+        if (!d.dataset.missing) set('opacity', n.props.alpha !== undefined ? String(n.props.alpha) : '')
+        let clip = clipPath(b, area)
+        if (n.type === 'image' && b.clipRatio !== undefined && n.props.clipDirection) {
+            const k = Math.max(0, Math.min(1, b.clipRatio))
+            const dir = n.props.clipDirection
+            // 方向是可见部分靠的一侧（真机 1.51.0：'left' 的可见部分靠左；原版火焰 'down' 从上往下燃尽）：裁掉的是另一侧
+            const ins = dir === 'left' ? `0 ${k * 100}% 0 0` : dir === 'right' ? `0 0 0 ${k * 100}%` : dir === 'up' ? `0 0 ${k * 100}% 0` : dir === 'down' ? `${k * 100}% 0 0 0` : `${k * 50}%`
+            clip = `inset(${ins})`
+        }
+        set('clipPath', clip)
+    }
+
+    /** 画一个元素的内容（位置由 place 设置） */
     const draw = (b: Box): HTMLElement | undefined => {
         const n = b.node
         const d = document.createElement('div')
-        const area = b.draw ?? b.rect
-        Object.assign(d.style, { position: 'absolute', left: S(area.x), top: S(area.y), width: S(area.w), height: S(area.h), zIndex: String(1000 + b.z), pointerEvents: 'none' })
-        if (n.props.alpha !== undefined) d.style.opacity = String(n.props.alpha)
-        const cp = clipPath(b, area)
-        if (cp) d.style.clipPath = cp
+        Object.assign(d.style, { position: 'absolute', pointerEvents: 'none' })
         if (n.type === 'image') {
             const t = textures[b.texture ?? '']
             if (!b.texture && isExpr(n.props.texture)) {
                 d.style.display = 'none'       // 贴图来自绑定且为空（例如按钮没有图标）：游戏中隐藏
             } else if (!t) {
                 Object.assign(d.style, { background: 'repeating-linear-gradient(45deg,#f0f 0 4px,#000 4px 8px)', opacity: '0.6' })
+                d.dataset.missing = '1'
                 d.title = `缺贴图：${b.texture}`
             } else if (b.nineslice !== undefined && !degenerate(b, t)) {
                 // 切图用贴图像素（高清贴图 = 边宽 × 像素 / base_size），画宽用界面像素
@@ -251,13 +286,6 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
                 Object.assign(d.style, { borderStyle: 'solid', borderWidth: `${S(tp)} ${S(r)} ${S(bt)} ${S(l)}`, borderImage: `url("${tintUrl(t.url, n.props.color)}") ${st} ${sr} ${sb} ${sl} fill stretch`, boxSizing: 'border-box' })
             } else {
                 Object.assign(d.style, { backgroundImage: `url("${tintUrl(t.url, n.props.color)}")`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' })
-            }
-            if (b.clipRatio !== undefined && n.props.clipDirection) {
-                const k = Math.max(0, Math.min(1, b.clipRatio))
-                const dir = n.props.clipDirection
-                // 方向是可见部分靠的一侧（真机 1.51.0：'left' 的可见部分靠左；原版火焰 'down' 从上往下燃尽）：裁掉的是另一侧
-                const ins = dir === 'left' ? `0 ${k * 100}% 0 0` : dir === 'right' ? `0 0 0 ${k * 100}%` : dir === 'up' ? `0 0 ${k * 100}% 0` : dir === 'down' ? `${k * 100}% 0 0 0` : `${k * 50}%`
-                d.style.clipPath = `inset(${ins})`
             }
         } else if (n.type === 'label' && pixel.value && drawPixelLabel(d, b, n, pixel.value)) {
             // 像素字体画好了（画不出来——例如 Unifont 没加载——就走下面的系统字体画法，文字不会消失）
@@ -300,6 +328,8 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         return true
     }
 
+    /** 上一次重画的元素（按内容分组），以及决定全部内容的环境（设备像素比、字体、图片加载） */
+    let elCache = new Map<string, HTMLElement[]>(), cacheGen = '', fallbackRequested = false
     const render = effect(() => {
         // 读信号 → 建立依赖
         void formText.value; void formButtons.value; void formButtonIcons.value; void title.value; void outlines.value; void groups.value; void flags.value; void pixel.value; void startOf.value; void scrolls.value; void glyphLoaded.value; void tintLoaded.value; void dpr.value
@@ -308,8 +338,8 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         screen.style.width = `${vp[0] * scale}px`; screen.style.height = `${vp[1] * scale}px`
         const st = { hover: hover.value, pressed: pressed.value }
         const nodesNow = tree()
-        // 有动画时开始逐帧推进（只启动一次）
-        if (!animFrame && hasAnims(nodesNow)) animFrame = requestAnimationFrame(tick)
+        // 有动画时开始逐帧推进（只启动一次；不在屏幕上时由 IntersectionObserver 暂停）
+        if (!animFrame && onScreen && hasAnims(nodesNow)) animFrame = requestAnimationFrame(tick)
         current = layout(nodesNow, {
             viewport: vp, data: data as never, translate: options.translate, time: () => time,
             textures: (p) => textures[p],
@@ -317,9 +347,36 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
             toggleChecked: checked,
             scrollOffset: (path) => scrolls.value[path] ?? 0,
         })
-        screen.replaceChildren()
-        for (const b of drawOrder(current)) {
-            const d = draw(b); if (d) screen.appendChild(d)
+        // 子集字体里没有的字（例如读者改了示例的文字）：加载完整字体，只加载一次，加载后重画。
+        // 字形图标（私用区）画成图片，不在字体里
+        // current 是一棵树（文字在子节点里）：按绘制顺序展开后再检查与绘制
+        const order = drawOrder(current)
+        const fallback = options.fonts?.unifontFallback, fontsNow = pixel.value
+        if (fallback && !fallbackRequested && fontsNow?.unifont) {
+            const missing = order.some((b) => b.node.type === 'label' && (b.lines ?? []).some((l) => [...l].some((ch) => {
+                const c = ch.codePointAt(0)!
+                return c > 0x20 && c !== 0xa7 && !(c >= 0xe000 && c <= 0xf8ff) && !hasGlyph(fontsNow, c)
+            })))
+            if (missing) {
+                fallbackRequested = true
+                void loadUnifont(fallback).then((full) => { if (full && !disposed) pixel.value = { ...pixel.value, unifont: full } })
+            }
+        }
+        // 这些变了，所有元素的内容都要重画
+        const gen = `${dpr.value}|${glyphLoaded.value}|${tintLoaded.value}|${fontsNow?.unifont?.size ?? 0}|${fontsNow?.ascii ? 1 : 0}|${outlines.value}`
+        if (gen !== cacheGen) { elCache = new Map(); cacheGen = gen }
+        const prev = elCache
+        elCache = new Map()
+        const els: HTMLElement[] = []
+        for (const b of order) {
+            const key = contentKey(b)
+            const d = prev.get(key)?.pop() ?? draw(b)
+            if (d) {
+                place(d, b)
+                els.push(d)
+                const same = elCache.get(key)
+                if (same) same.push(d); else elCache.set(key, [d])
+            }
             // 滚动区域：内容超出视口时画滚动条（区域内侧，宽 4，左边距 2）
             if (b.scroll && b.scroll.content > b.scroll.view + 0.5) {
                 const { view, content, offset } = b.scroll
@@ -329,11 +386,21 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
                 for (const [r, color] of [[track, 'rgba(0,0,0,0.35)'], [{ ...track, y: thumbY, h: thumbH }, 'rgba(200,200,200,0.8)']] as const) {
                     const bar = document.createElement('div')
                     Object.assign(bar.style, { position: 'absolute', left: S(r.x), top: S(r.y), width: S(r.w), height: S(r.h), background: color, zIndex: String(1000 + b.z + 1), pointerEvents: 'none' })
-                    screen.appendChild(bar)
+                    els.push(bar)
                 }
             }
         }
+        // 元素与顺序都没变（例如动画只改了位置与透明度）时不动 DOM 结构
+        const kids = screen.children
+        if (els.length !== kids.length || els.some((e, i) => kids[i] !== e)) screen.replaceChildren(...els)
     })
+    /** 预览进出视口：离开时暂停动画，回来时接着播放 */
+    const visibility = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver((entries) => {
+        onScreen = entries.some((e) => e.isIntersecting)
+        if (!onScreen && animFrame) { cancelAnimationFrame(animFrame); animFrame = 0 }
+        else if (onScreen && !animFrame && hasAnims(nodes)) animFrame = requestAnimationFrame(tick)
+    })
+    visibility?.observe(screen)
 
     /** 最上层、可见、包含该点的按钮 / 开关 */
     const hit = (x: number, y: number): Box | undefined => {
@@ -388,7 +455,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         resize: (w: number, h: number) => { viewport.value = [w, h] },
         restartAnimations: () => { animStart = performance.now(); clock.value = 0 },
         viewport,
-        dispose: () => { render.stop(); cancelAnimationFrame(animFrame); screen.remove() },
+        dispose: () => { disposed = true; render.stop(); visibility?.disconnect(); cancelAnimationFrame(animFrame); animFrame = 0; screen.remove() },
     }
 }
 

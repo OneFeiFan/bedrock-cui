@@ -17,28 +17,50 @@ export interface PixelFonts {
     ascii?: { data: Uint8ClampedArray, width: number }
 }
 
+/**
+ * 同一个地址的 Unifont 只下载、解析一次：一个页面上的多个预览共用（先前每个预览各解析一遍完整字体——
+ * 6 万多个字形，手机上一次就要数百毫秒）
+ */
+const unifontLoads = new Map<string, Promise<Map<number, string> | undefined>>()
+export function loadUnifont(url: string): Promise<Map<number, string> | undefined> {
+    let p = unifontLoads.get(url)
+    if (!p) {
+        p = (async () => {
+            try {
+                const res = await fetch(url)
+                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                // 按文件头判断是否 gzip（1F 8B），不看扩展名：有的开发服务器（Vite 8）给 .gz 加了 Content-Encoding: gzip，
+                // 浏览器已经解压过一次，再解压就失败
+                const bytes = new Uint8Array(await res.arrayBuffer())
+                let text: string
+                if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+                    if (!('DecompressionStream' in globalThis)) throw new Error('浏览器不支持 DecompressionStream，无法解压 gzip')
+                    text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+                } else text = new TextDecoder().decode(bytes)
+                const map = new Map<number, string>()
+                for (const line of text.split('\n')) {
+                    const i = line.indexOf(':')
+                    if (i > 0) map.set(parseInt(line.slice(0, i), 16), line.slice(i + 1).trim())
+                }
+                return map
+            } catch (e) { console.warn('[cui] Unifont 像素字体加载失败，含汉字的文字改用系统字体：', e); return undefined }
+        })()
+        unifontLoads.set(url, p)
+    }
+    return p
+}
+
+/** 字体里有没有这个字（游戏改过的字形也算） */
+export function hasGlyph(fonts: PixelFonts, cp: number): boolean {
+    return GAME_GLYPHS[cp] !== undefined || fonts.unifont?.has(cp) === true
+}
+
 /** 加载字体（.hex 或 .hex.gz；ascii.png） */
 export async function loadPixelFonts(urls: { unifont?: string, ascii?: string }): Promise<PixelFonts> {
     const fonts: PixelFonts = {}
     if (urls.unifont) {
-        try {
-            const res = await fetch(urls.unifont)
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            // 按文件头判断是否 gzip（1F 8B），不看扩展名：有的开发服务器（Vite 8）给 .gz 加了 Content-Encoding: gzip，
-            // 浏览器已经解压过一次，再解压就失败
-            const bytes = new Uint8Array(await res.arrayBuffer())
-            let text: string
-            if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-                if (!('DecompressionStream' in globalThis)) throw new Error('浏览器不支持 DecompressionStream，无法解压 gzip')
-                text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
-            } else text = new TextDecoder().decode(bytes)
-            const map = new Map<number, string>()
-            for (const line of text.split('\n')) {
-                const i = line.indexOf(':')
-                if (i > 0) map.set(parseInt(line.slice(0, i), 16), line.slice(i + 1).trim())
-            }
-            fonts.unifont = map
-        } catch (e) { console.warn('[cui] Unifont 像素字体加载失败，含汉字的文字改用系统字体：', e) }
+        const map = await loadUnifont(urls.unifont)
+        if (map) fonts.unifont = map
     }
     if (urls.ascii) {
         try {

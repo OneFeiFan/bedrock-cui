@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
 import { Column, Label, Panel, Row } from 'bedrock-cui'
@@ -89,7 +90,18 @@ function previewScript(code, id, name, w, h, base, form, opts = {}) {
 <div class="ex-pane ex-preview"${first === 'preview' ? '' : ' hidden'}><div class="cui-preview" id="${id}"></div>${vary}<p class="cui-preview-note">预览：按游戏的排版规则绘制。英文字母的字形与游戏不同；界面贴图与物品图标以示意图代替（游戏中显示实际的贴图）。</p><p class="ex-error" hidden></p></div>
 <script type="text/plain" class="ex-src">${esc(code)}</script>
 </div>\n` +
-        `<script>(() => {\n${body.replace(/<\/script/g, '<\\/script')}\nCUI_PREVIEW('${id}', ${name}, { w: ${w}, h: ${h}, base: '${base}'${form ? `, form: ${form}` : ''} })\n})()</script>\n`
+        exampleScript(`${body}\nCUI_PREVIEW('${id}', ${name}, { w: ${w}, h: ${h}, base: '${base}'${form ? `, form: ${form}` : ''} })`, code)
+}
+
+/** 在线示例用到的字：构建结束时从完整 Unifont 中取出这些字形，做成预览用的小字体（缺字时预览再加载完整字体） */
+const exampleChars = new Set()
+/**
+ * 示例的脚本：放进队列，等预览脚本加载后运行。预览脚本用 defer 加载，不再阻塞页面的显示
+ * （先前它在 <head> 中同步加载，手机上要等它下载、执行完，正文才出来）
+ */
+function exampleScript(js, code) {
+    for (const ch of code) exampleChars.add(ch)
+    return `<script>(window.__cuiExamples = window.__cuiExamples || []).push(() => {\n${js.replace(/<\/script/g, '<\\/script')}\n})</script>\n`
 }
 
 function renderMarkdown(src, file) {
@@ -216,7 +228,7 @@ for (const file of files) {
 <link rel="stylesheet" href="${prefix}site.css">
 <link rel="icon" type="image/png" sizes="32x32" href="${prefix}favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="${prefix}favicon-16.png">
-<link rel="apple-touch-icon" href="${prefix}apple-touch-icon.png">${page.previews ? `\n<script src="${prefix}assets/cui-preview.js"></script>` : ''}
+<link rel="apple-touch-icon" href="${prefix}apple-touch-icon.png">${page.previews ? `\n<script src="${prefix}assets/cui-preview.js" defer></script>` : ''}
 </head>
 <body>
 ${body}
@@ -258,7 +270,7 @@ fs.writeFileSync(path.join(out, 'icon-192.png'), iconPng(ICON_32, 6))
     const examples = files.reduce((n, f) => n + (fs.readFileSync(path.join(guide, f), 'utf8').match(/^```js[^\n]*preview=/gm) ?? []).length, 0)
     const html = fs.readFileSync(path.join(home, 'index.html'), 'utf8')
         .replace('<!--SHOP_CODE-->', highlight(shopCode, 'js'))
-        .replace('<!--SHOP_PREVIEW-->', `<div class="cui-preview" id="home-shop"></div>\n<script>(() => {\n${shopScript.replace(/<\/script/g, '<\\/script')}\nCUI_PREVIEW('home-shop', shop, { w: 168, h: 92, base: '' })\n})()</script>`)
+        .replace('<!--SHOP_PREVIEW-->', `<div class="cui-preview" id="home-shop"></div>\n${exampleScript(`${shopScript}\nCUI_PREVIEW('home-shop', shop, { w: 168, h: 92, base: '' })`, shopScript)}`)
         .replace('<!--STAT:rules-->', String(rules)).replace('<!--STAT:lint-->', String(lint)).replace('<!--STAT:examples-->', String(examples))
     fs.writeFileSync(path.join(out, 'index.html'), html)
     fs.copyFileSync(path.join(home, 'home.css'), path.join(out, 'home.css'))
@@ -328,9 +340,18 @@ const unifont = path.join(process.env.BEDROCK_CUI_FONT_DIR ?? path.join(os.homed
 if (fs.existsSync(unifont)) {
     fs.mkdirSync(path.join(out, 'font'), { recursive: true })
     fs.copyFileSync(unifont, path.join(out, 'font', 'unifont.hex.gz'))
+    // 预览用的小字体：只含在线示例用到的字（以及全部可打印 ASCII、§ 与 Paragraph 在运行时插入的不换行空格）；
+    // 读者改了示例、用到别的字时，预览再加载完整字体
+    const want = new Set([...exampleChars].map((c) => c.codePointAt(0)))
+    for (let c = 0x20; c < 0x7f; c++) want.add(c)
+    want.add(0xa7); want.add(0xa0)
+    const subset = zlib.gunzipSync(fs.readFileSync(unifont)).toString('utf8').split('\n').filter((l) => want.has(parseInt(l.slice(0, l.indexOf(':')), 16))).join('\n') + '\n'
+    fs.writeFileSync(path.join(out, 'font', 'unifont-examples.hex.gz'), zlib.gzipSync(subset, { level: 9 }))
+    console.log(`预览字体：在线示例用到 ${want.size} 个字 → font/unifont-examples.hex.gz（${fs.statSync(path.join(out, 'font', 'unifont-examples.hex.gz')).size} 字节）`)
     fs.writeFileSync(path.join(out, 'font', 'LICENSE.txt'), `unifont.hex.gz — GNU Unifont 16.0.04
+unifont-examples.hex.gz — 从 unifont.hex.gz 中取出在线示例用到的字形（子集，字形未改动）
 Copyright (C) 1998-2024 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Nils Moskopp, Rebecca Bettencourt, et al.
-GNU Unifont 采用 GNU GPLv2+（含字体嵌入例外）与 SIL Open Font License 1.1 双许可；此处按 SIL OFL 1.1 再发布，未作修改。
+GNU Unifont 采用 GNU GPLv2+（含字体嵌入例外）与 SIL Open Font License 1.1 双许可；此处按 SIL OFL 1.1 再发布，字形未作修改。
 项目：https://unifoundry.com/unifont/
 许可全文：https://openfontlicense.org/open-font-license-official-text/
 `)

@@ -84,6 +84,8 @@ mountPreview(document.getElementById('app'), {
 })
 ```
 
+完整的 Unifont 约 1 MB。页面上要显示的字已知时（例如固定的示例），可以把 `fonts.unifont` 指向只含这些字的子集，再用 `fonts.unifontFallback` 给出完整字体的地址：遇到子集里没有的字，预览才加载完整字体。同一个地址的字体只下载、解析一次，页面上的多个预览共用。预览不在视口中时，动画暂停，回到视口时接着播放。
+
 预览界面文件时，两个函数一起使用。界面的数据写在表单的标题与按钮文字中（见[工作原理](how-it-works.md)），两个函数通过三个信号共享它们：`runScreenInBrowser()` 每次「打开表单」时写入，`mountPreview()` 据此显示。信号由 `signal(初始值)` 创建，值改变时预览随之重画。预览中的点击，由 `onFormButton` 交回运行时：
 
 ```js

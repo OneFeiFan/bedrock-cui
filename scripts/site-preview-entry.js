@@ -22,10 +22,25 @@ const STANDINS = {
 
 window.CUI = CUI
 /** form：模拟的表单数据 { title, text, buttons } */
-window.CUI_PREVIEW = (id, root, { w, h, base, form }) => {
+window.CUI_PREVIEW = (id, root, opts) => {
     const el = document.getElementById(id)
     // 重新运行（修改并运行、参数滑块）：先清理上一次的预览（动画的时钟随之停止）
     el._cuiPreview?.dispose()
+    el._cuiWait?.disconnect()
+    // 页面加载时，离视口较远的示例等滚到附近再画（手机上一次画完一页的示例要卡住数百毫秒）；
+    // 画过一次的（修改并运行、参数滑块）立即画。看的是整个示例：先显示代码的示例，预览区域是隐藏的
+    if (el._cuiShown || typeof IntersectionObserver === 'undefined') return mount(el, root, opts)
+    const io = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        io.disconnect(); el._cuiWait = undefined
+        mount(el, root, opts)
+    }, { rootMargin: '600px 0px' })
+    el._cuiWait = io
+    io.observe(el.closest('.example') ?? el)
+}
+
+function mount(el, root, { w, h, base, form }) {
+    el._cuiShown = true
     el.innerHTML = ''
     // defineUI 定义的界面：构建视图，并在浏览器中运行它的逻辑（点击按钮调用方法、状态变化后重新显示）
     let screen, manifest
@@ -48,7 +63,8 @@ window.CUI_PREVIEW = (id, root, { w, h, base, form }) => {
     } : {}
     let runner
     el._cuiPreview = mountPreview(el, {
-        root, viewport: [w, h], scale, textures, fonts: { unifont: `${base}font/unifont.hex.gz` }, ...data,
+        // 字体：先用只含示例用到的字的小字体；读者改了示例、用到别的字时再加载完整字体
+        root, viewport: [w, h], scale, textures, fonts: { unifont: `${base}font/unifont-examples.hex.gz`, unifontFallback: `${base}font/unifont.hex.gz` }, ...data,
         onFormButton: (i) => { runner?.click(i) },
     })
     if (screen) {
@@ -67,3 +83,7 @@ window.CUI_PREVIEW = (id, root, { w, h, base, form }) => {
         el._cuiPreview.dispose = () => { runner.stop(); dispose() }
     }
 }
+
+// 页面中的示例在本脚本（defer）加载之前就已放进队列：现在依次运行；之后再放进来的立即运行
+for (const run of window.__cuiExamples ?? []) run()
+window.__cuiExamples = { push: (run) => run() }
