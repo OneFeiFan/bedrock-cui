@@ -286,7 +286,7 @@ test('actual script entry opens formal and preview UI without a message argument
   const screenUrl='data:text/javascript,'+encodeURIComponent(screenSource)
   const hook=registerHooks({resolve(specifier,context,nextResolve){
     if(specifier==='@minecraft/server')return {url:hostUrl,shortCircuit:true}
-    if(specifier==='./cui.generated.js')return {url:'data:text/javascript,export {}',shortCircuit:true}
+    if(specifier==='./cui.generated.js')return {url:'data:text/javascript,export const packVersion="test"',shortCircuit:true}
     if(specifier==='../ui/achievements.screen.mjs')return {url:screenUrl,shortCircuit:true}
     return nextResolve(specifier,context)
   }})

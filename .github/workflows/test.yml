@@ -46,5 +46,6 @@ jobs:
       - run: npm --prefix examples/legacy_achievements run assets:prepare
       - run: npm run example:achievements:test
       - run: npm run example:achievements:build
+      - run: npm --prefix examples/legacy_achievements run test:pack
       - run: npm --prefix examples/legacy_achievements run check:scripts
       - run: npm --prefix examples/legacy_achievements run preview:build

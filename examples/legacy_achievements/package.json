@@ -1,6 +1,6 @@
 {
   "name": "legacy-achievements-bedrock",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "type": "module",
   "description": "Minecraft Java 1.11.2 legacy achievements recreated with bedrock-cui for Bedrock Edition",
@@ -14,6 +14,7 @@
     "pack": "node build.mjs",
     "pretest": "node scripts/check-assets.mjs",
     "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "test:pack": "node --experimental-vm-modules --test tests/pack-smoke.mjs",
     "check:scripts": "node check-scripts.mjs"
   },
   "engines": { "node": ">=22.15.0" },

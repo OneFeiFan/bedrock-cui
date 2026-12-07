@@ -23,3 +23,5 @@ npm run example:achievements:build  # dev/LegacyAchievements.mcaddon
 示例使用稳定 `@minecraft/server` 2.11.0，包含玩家独立存档、14 项原条件的事件处理器和其余 20 项的可信玩法事件接口；物品栏打开及反弹火球的原生事件表现仍需实机确认。游戏入口为 `/scriptevent legacy:open`，演示入口为 `/scriptevent legacy:preview`，末尾无需加 `ui`。完整条件与接口见[接入说明](../../../examples/legacy_achievements/scripts/INTEGRATION.md)。这些自定义成就不向微软账号发放平台成就。
 
 网页拖动与交互、UI 编译、脚本类型与安装包结构已验证。国际版 PC 与安卓游戏内效果尚待实机确认。拖动量属于客户端，服务端按钮方法重开表单时复位；其范围见[拖动状态](../dragging.md#状态范围与预览复位)。
+
+若打开命令只有“命令已发送”，可运行 `/scriptevent legacy:status`，查看包版本、命令接收确认、检测器初始化失败项与存档状态。事件不受支持时会停用对应检测器，打开入口独立保留。若状态命令也没有本包回复，应检查当前世界启用的包和进入世界时的内容日志。构建后运行 `npm --prefix examples/legacy_achievements run test:pack` 可对最终安装包执行集成测试；它模拟外部宿主，不等于实机验证。
