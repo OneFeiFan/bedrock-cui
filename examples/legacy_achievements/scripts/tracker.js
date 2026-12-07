@@ -67,13 +67,35 @@ export function recordAchievementProgress(player, id, current, target) {
   } catch (error) { return saveError(player, error) }
 }
 
-/** @template T @param {(event:T) => void} callback @returns {(event:T) => void} */
-function safeEvent(callback) {
+/** @template T @param {string} name @param {(event:T) => void} callback @returns {(event:T) => void} */
+function safeEvent(name, callback) {
   return (event) => {
     try { callback(event) } catch (error) {
-      console.warn(`[legacy-achievements] event failed: ${String(error)}`)
+      const stack = error instanceof Error && error.stack ? `\n${error.stack}` : ''
+      console.warn(`[legacy-achievements] ${name} failed: ${String(error)}${stack}`)
     }
   }
+}
+
+/**
+ * Read the documented items list by length/index, without asking a native
+ * collection for Symbol.iterator or Array prototype methods. Validate the
+ * complete list before any save/attribution changes; missing data is an error,
+ * never evidence of a pickup or a reason to inspect inventory contents.
+ * @template T
+ * @param {ArrayLike<T>} items
+ * @returns {T[]}
+ */
+function snapshotItems(items) {
+  const length = items != null && typeof items === 'object' ? items.length : undefined
+  if (!Number.isSafeInteger(length) || length < 0) throw new TypeError('Expected event.items with a non-negative integer length')
+  const result = []
+  for (let index = 0; index < length; index++) {
+    const item = items[index]
+    if (item === null || typeof item !== 'object') throw new TypeError(`Invalid event.items[${index}]`)
+    result.push(item)
+  }
+  return result
 }
 
 // Do not use a spherical radius: Java expands the wither's bounding box on
@@ -116,21 +138,21 @@ export function attachTracker(onChanged = () => {}) {
   })
   world.afterEvents.playerSpawn.subscribe(({ player }) => { rides.delete(player.id); pendingPickups.delete(player.id) })
 
-  world.afterEvents.entityContainerOpened.subscribe(safeEvent(({ entity, openSource }) => {
+  world.afterEvents.entityContainerOpened.subscribe(safeEvent('afterEvents.entityContainerOpened', ({ entity, openSource }) => {
     // Opening a horse/chest/other player's container is not Taking Inventory.
     if (entity instanceof Player && openSource.entity?.id === entity.id) recordCriterion(entity, 'openInventory')
   }))
 
-  world.afterEvents.entityItemDrop.subscribe(safeEvent(({ entity, items }) => {
+  world.afterEvents.entityItemDrop.subscribe(safeEvent('afterEvents.entityItemDrop', ({ entity, items }) => {
     // Death drops are not player throws. Store attribution on the dropped
     // entity, so unloading a chunk or reloading scripts does not lose it.
     if (!(entity instanceof Player) || !(entity.getComponent('minecraft:health')?.currentValue > 0)) return
-    for (const item of items) {
+    for (const item of snapshotItems(items)) {
       if (item.getComponent('minecraft:item')?.itemStack.typeId === 'minecraft:diamond') item.setDynamicProperty(DROP_OWNER, entity.id)
     }
   }))
 
-  world.beforeEvents.entityItemPickup.subscribe(safeEvent(({ entity, item, cancel }) => {
+  world.beforeEvents.entityItemPickup.subscribe(safeEvent('beforeEvents.entityItemPickup', ({ entity, item, cancel }) => {
     if (!(entity instanceof Player) || cancel) return
     const stack = item.getComponent('minecraft:item')?.itemStack
     if (!stack || stack.typeId !== 'minecraft:diamond') return
@@ -140,8 +162,9 @@ export function attachTracker(onChanged = () => {}) {
     batch.items.push({ id: item.id, owner: item.getDynamicProperty(DROP_OWNER), amount: stack.amount })
   }))
 
-  world.afterEvents.entityItemPickup.subscribe(safeEvent(({ entity, items }) => {
+  world.afterEvents.entityItemPickup.subscribe(safeEvent('afterEvents.entityItemPickup', ({ entity, items: nativeItems }) => {
     if (!(entity instanceof Player)) return
+    const items = snapshotItems(nativeItems)
     // These are confirmed native pickups, never inventory differences.
     for (const item of items) {
       const id = criterionForPickup(item.typeId)
@@ -164,16 +187,16 @@ export function attachTracker(onChanged = () => {}) {
   // The original minecart condition is evaluated each moving tick. A single
   // per-player sample avoids scanning all entities/blocks in the world.
   system.runInterval(() => {
-    for (const player of world.getAllPlayers()) safeEvent(sampleRide)(player)
+    for (const player of world.getAllPlayers()) safeEvent('minecartSample', sampleRide)(player)
     for (const [id, batch] of pendingPickups) if (batch.tick < system.currentTick) pendingPickups.delete(id)
   }, 1)
 
-  world.afterEvents.itemCompleteUse.subscribe(safeEvent(({ source, itemStack }) => {
+  world.afterEvents.itemCompleteUse.subscribe(safeEvent('afterEvents.itemCompleteUse', ({ source, itemStack }) => {
     const id = criterionForCompleteUse(itemStack.typeId)
     if (id) recordCriterion(source, id)
   }))
 
-  world.afterEvents.playerDimensionChange.subscribe(safeEvent(({ player, toDimension }) => {
+  world.afterEvents.playerDimensionChange.subscribe(safeEvent('afterEvents.playerDimensionChange', ({ player, toDimension }) => {
     rides.delete(player.id)
     const id = criterionForDimension(toDimension.id)
     if (id) recordCriterion(player, id)
@@ -181,7 +204,7 @@ export function attachTracker(onChanged = () => {}) {
     // credits/exit-portal event and therefore must not award theEnd2.
   }))
 
-  world.afterEvents.entityDie.subscribe(safeEvent(({ deadEntity, damageSource }) => {
+  world.afterEvents.entityDie.subscribe(safeEvent('afterEvents.entityDie', ({ deadEntity, damageSource }) => {
     if (deadEntity instanceof Player) { rides.delete(deadEntity.id); pendingPickups.delete(deadEntity.id) }
     // The old wither death award includes nearby spectators, regardless of
     // killer or damage source. It must run before the player-killer guard.

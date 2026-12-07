@@ -18,7 +18,14 @@ const hostSource = `
   class Signal {
     callbacks = [];
     subscribe(callback) { this.callbacks.push(callback); return callback }
-    emit(event) { for(const callback of this.callbacks) callback(event) }
+    emit(event, {allowWarnings=false}={}) {
+      const warnings=[], previous=console.warn;
+      console.warn=(...args)=>warnings.push(args.join(' '));
+      try { for(const callback of this.callbacks) callback(event) }
+      finally { console.warn=previous }
+      if(warnings.length && !allowWarnings) throw new Error('Unexpected event warning: '+warnings.join('\\n'));
+      return warnings;
+    }
   }
   export const players = [];
   export const dimension = {id:'minecraft:overworld',getPlayers:()=>players.filter(p=>p.dimension===dimension)};
@@ -138,6 +145,69 @@ function droppedDiamond(id, amount=1) {
   const values=new Map()
   return {id,getComponent:()=>({itemStack:{typeId:'minecraft:diamond',amount}}),getDynamicProperty:key=>values.get(key),setDynamicProperty:(key,value)=>values.set(key,value)}
 }
+
+// Stress the documented indexed collection contract independently of the
+// iterable protocol. This is a regression fixture, not a captured game payload.
+function indexedItems(...items) {
+  const value=Object.assign(Object.create(null),{length:items.length})
+  items.forEach((item,index)=>Object.defineProperty(value,index,{get:()=>item}))
+  Object.defineProperty(value,Symbol.iterator,{get(){throw new TypeError('value is not iterable')}})
+  return value
+}
+
+test('wood pickup works without accessing the native collection iterator', () => {
+  const player=new Player('Indexed wood picker')
+  const event={entity:player,items:indexedItems({typeId:'minecraft:oak_log',amount:1})}
+  world.afterEvents.entityItemPickup.emit(event)
+  assert.deepEqual(getEarned(player),[],'the parent must already exist at pickup time')
+  recordCriterion(player,'openInventory')
+  assert.deepEqual(getEarned(player),['openInventory'],'earlier pickup is not replayed')
+  world.afterEvents.entityItemPickup.emit(event)
+  assert.deepEqual(getEarned(player),['openInventory','mineWood'])
+  world.afterEvents.entityItemPickup.emit(event)
+  assert.equal(player.messages.filter(text=>text.includes('获得木头')).length,1)
+})
+
+test('indexed multi-item pickups retain exact species and item conditions', () => {
+  const player=prepared('Indexed multi picker',[...foundation,'buildSword','diamonds','portal'])
+  world.afterEvents.entityItemPickup.emit({entity:player,items:indexedItems(
+    {typeId:'minecraft:mangrove_log',amount:1},
+    {typeId:'minecraft:leather',amount:1},
+    {typeId:'minecraft:blaze_rod',amount:1},
+  )})
+  assert.equal(getEarned(player).includes('killCow'),true)
+  assert.equal(getEarned(player).includes('blazeRod'),true)
+  const modern=prepared('Modern wood picker',['openInventory'])
+  world.afterEvents.entityItemPickup.emit({entity:modern,items:indexedItems({typeId:'minecraft:mangrove_log',amount:1})})
+  assert.equal(getEarned(modern).includes('mineWood'),false)
+})
+
+test('indexed drop and pickup collections preserve diamond gift attribution', () => {
+  system.tick()
+  const thrower=prepared('Indexed thrower',[...foundation,'diamonds'])
+  const receiver=prepared('Indexed receiver',foundation), item=droppedDiamond('indexed gift')
+  world.afterEvents.entityItemDrop.emit({entity:thrower,items:indexedItems(item)})
+  world.beforeEvents.entityItemPickup.emit({entity:receiver,item,cancel:false})
+  world.afterEvents.entityItemPickup.emit({entity:receiver,items:indexedItems({typeId:'minecraft:diamond',amount:1})})
+  assert.equal(getEarned(receiver).includes('diamonds'),true)
+  assert.equal(getEarned(thrower).includes('diamondsToYou'),true)
+})
+
+test('malformed pickup payloads report the event and stack without changing saves', () => {
+  const player=prepared('Malformed pickup',['openInventory']), saved=player.values.get(SAVE_PROPERTY)
+  for(const items of [undefined,null,{length:-1},{length:1},{length:0.5},{length:Infinity},
+    [{typeId:'minecraft:oak_log',amount:1},undefined],'oak_log']) {
+    const warnings=world.afterEvents.entityItemPickup.emit({entity:player,items},{allowWarnings:true})
+    assert.equal(warnings.length,1)
+    assert.match(warnings[0],/afterEvents\.entityItemPickup/)
+    assert.match(warnings[0],/TypeError/)
+    assert.match(warnings[0],/tracker\.js:\d+/)
+    assert.equal(player.values.get(SAVE_PROPERTY),saved)
+  }
+  world.afterEvents.entityItemPickup.emit({entity:player,items:[{typeId:'minecraft:oak_log',amount:1}]})
+  assert.equal(getEarned(player).includes('mineWood'),true,'an invalid event does not disable later pickups')
+})
+
 function pickup(player,item,{after=true,cancel=false}={}) {
   world.beforeEvents.entityItemPickup.emit({entity:player,item,cancel})
   if(after) world.afterEvents.entityItemPickup.emit({entity:player,items:[{typeId:'minecraft:diamond',amount:1}]})

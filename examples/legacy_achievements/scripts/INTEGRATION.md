@@ -31,6 +31,8 @@
 
 全部成就都要求前置已经获得；先完成后置行为不会排队补发。一次远距离骷髅击杀可以先获得 `killEnemy`，再获得其子项 `snipeSkeleton`，与原有触发顺序一致。
 
+1.1.1 起，拾取与丢弃事件的 `items` 先按 `length` 和索引读取为脚本数组，不依赖输入集合的迭代器或数组方法。官方类型仍声明拾取列表为 `ItemStack[]`、丢弃列表为 `Entity[]`；无迭代器的集合属于兼容性回归用例，不是已经捕获并确认的客户端数据。缺失列表、无效长度或空缺条目会报告具体事件名和调用栈，保留原存档。若仍出现 `value is not iterable`，请保留完整日志中的事件名、调用栈及游戏完整版本号。
+
 ## 可信玩法事件接口
 
 其余 20 项：`buildWorkBench`、`buildPickaxe`、`buildFurnace`、`acquireIron`、`buildHoe`、`makeBread`、`bakeCake`、`buildBetterPickaxe`、`cookFish`、`buildSword`、`flyPig`、`potion`、`theEnd2`、`enchantments`、`overkill`、`bookcase`、`breedCow`、`spawnWither`、`fullBeacon`、`exploreAllBiomes`。所有 34 项均可由确认原条件的玩法逻辑调用同一可信接口，包含原生事件未能覆盖的情况。
