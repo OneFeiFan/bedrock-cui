@@ -1,0 +1,240 @@
+[
+  {
+    "id": "openInventory",
+    "x": 0,
+    "y": 0,
+    "parent": null,
+    "special": false
+  },
+  {
+    "id": "mineWood",
+    "x": 2,
+    "y": 1,
+    "parent": "openInventory",
+    "special": false
+  },
+  {
+    "id": "buildWorkBench",
+    "x": 4,
+    "y": -1,
+    "parent": "mineWood",
+    "special": false
+  },
+  {
+    "id": "buildPickaxe",
+    "x": 4,
+    "y": 2,
+    "parent": "buildWorkBench",
+    "special": false
+  },
+  {
+    "id": "buildFurnace",
+    "x": 3,
+    "y": 4,
+    "parent": "buildPickaxe",
+    "special": false
+  },
+  {
+    "id": "acquireIron",
+    "x": 1,
+    "y": 4,
+    "parent": "buildFurnace",
+    "special": false
+  },
+  {
+    "id": "buildHoe",
+    "x": 2,
+    "y": -3,
+    "parent": "buildWorkBench",
+    "special": false
+  },
+  {
+    "id": "makeBread",
+    "x": -1,
+    "y": -3,
+    "parent": "buildHoe",
+    "special": false
+  },
+  {
+    "id": "bakeCake",
+    "x": 0,
+    "y": -5,
+    "parent": "buildHoe",
+    "special": false
+  },
+  {
+    "id": "buildBetterPickaxe",
+    "x": 6,
+    "y": 2,
+    "parent": "buildPickaxe",
+    "special": false
+  },
+  {
+    "id": "cookFish",
+    "x": 2,
+    "y": 6,
+    "parent": "buildFurnace",
+    "special": false
+  },
+  {
+    "id": "onARail",
+    "x": 2,
+    "y": 3,
+    "parent": "acquireIron",
+    "special": true
+  },
+  {
+    "id": "buildSword",
+    "x": 6,
+    "y": -1,
+    "parent": "buildWorkBench",
+    "special": false
+  },
+  {
+    "id": "killEnemy",
+    "x": 8,
+    "y": -1,
+    "parent": "buildSword",
+    "special": false
+  },
+  {
+    "id": "killCow",
+    "x": 7,
+    "y": -3,
+    "parent": "buildSword",
+    "special": false
+  },
+  {
+    "id": "flyPig",
+    "x": 9,
+    "y": -3,
+    "parent": "killCow",
+    "special": true
+  },
+  {
+    "id": "snipeSkeleton",
+    "x": 7,
+    "y": 0,
+    "parent": "killEnemy",
+    "special": true
+  },
+  {
+    "id": "diamonds",
+    "x": -1,
+    "y": 5,
+    "parent": "acquireIron",
+    "special": false
+  },
+  {
+    "id": "diamondsToYou",
+    "x": -1,
+    "y": 2,
+    "parent": "diamonds",
+    "special": false
+  },
+  {
+    "id": "portal",
+    "x": -1,
+    "y": 7,
+    "parent": "diamonds",
+    "special": false
+  },
+  {
+    "id": "ghast",
+    "x": -4,
+    "y": 8,
+    "parent": "portal",
+    "special": true
+  },
+  {
+    "id": "blazeRod",
+    "x": 0,
+    "y": 9,
+    "parent": "portal",
+    "special": false
+  },
+  {
+    "id": "potion",
+    "x": 2,
+    "y": 8,
+    "parent": "blazeRod",
+    "special": false
+  },
+  {
+    "id": "theEnd",
+    "x": 3,
+    "y": 10,
+    "parent": "blazeRod",
+    "special": true
+  },
+  {
+    "id": "theEnd2",
+    "x": 4,
+    "y": 13,
+    "parent": "theEnd",
+    "special": true
+  },
+  {
+    "id": "enchantments",
+    "x": -4,
+    "y": 4,
+    "parent": "diamonds",
+    "special": false
+  },
+  {
+    "id": "overkill",
+    "x": -4,
+    "y": 1,
+    "parent": "enchantments",
+    "special": true
+  },
+  {
+    "id": "bookcase",
+    "x": -3,
+    "y": 6,
+    "parent": "enchantments",
+    "special": false
+  },
+  {
+    "id": "breedCow",
+    "x": 7,
+    "y": -5,
+    "parent": "killCow",
+    "special": false
+  },
+  {
+    "id": "spawnWither",
+    "x": 7,
+    "y": 12,
+    "parent": "theEnd2",
+    "special": false
+  },
+  {
+    "id": "killWither",
+    "x": 7,
+    "y": 10,
+    "parent": "spawnWither",
+    "special": false
+  },
+  {
+    "id": "fullBeacon",
+    "x": 7,
+    "y": 8,
+    "parent": "killWither",
+    "special": true
+  },
+  {
+    "id": "exploreAllBiomes",
+    "x": 4,
+    "y": 8,
+    "parent": "theEnd",
+    "special": true
+  },
+  {
+    "id": "overpowered",
+    "x": 6,
+    "y": 4,
+    "parent": "buildBetterPickaxe",
+    "special": true
+  }
+]

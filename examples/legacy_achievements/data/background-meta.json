@@ -1,0 +1,13 @@
+{
+  "origin": [
+    -224,
+    -200
+  ],
+  "size": [
+    640,
+    640
+  ],
+  "tileSize": 16,
+  "seed": 1112,
+  "composition": "Reconstructed deterministic strata using original Java1.11.2 tile artwork."
+}

@@ -13,7 +13,7 @@
  */
 import { sampleAnims, type Anim } from '../core/anim.js'
 import { asBool, evalExpr, isExpr, type EvalEnv, type Expr, type Source, type Value } from '../core/expr.js'
-import type { Anchor, RNode, Size } from '../core/node.js'
+import type { Anchor, DragDirection, RNode, Size } from '../core/node.js'
 import { SOLID_TEXTURE, Texture } from '../core/values.js'
 import { LINE_HEIGHT, measureText } from '../font/metrics.js'
 import { evalOffset, evalTerms, parseSize, usesChildren, usesSelf, type SizeSpec } from './units.js'
@@ -46,6 +46,8 @@ export interface LayoutEnv {
     textures?: (path: string) => TextureInfo | undefined
     /** 滚动区域的滚动量（预览里接鼠标滚轮） */
     scrollOffset?: (path: string) => number
+    /** 原生拖动控件独立于 offset 的累计位移（预览中的客户端状态）。 */
+    dragOffset?: (path: string) => [number, number]
     /** 读数据来源（预览里接信号；单测里给固定值） */
     data?: (name: string, source: Source, scope: Scope) => Value
     /** 按钮 / 开关当前的鼠标状态（预览里由鼠标决定） */
@@ -67,6 +69,8 @@ export interface Box {
     state?: string
     /** 滚动区域：视口高、内容高、当前滚动量 */
     scroll?: { view: number, content: number, offset: number }
+    /** 拖动区域：已按方向和 contained 归一化的累计位移。 */
+    drag?: { direction: DragDirection, offset: [number, number], max?: [number, number] }
     /** 能否交互（按钮 / 开关；禁用的不参与鼠标判定） */
     enabled?: boolean
     scope: Scope
@@ -136,10 +140,10 @@ class Engine {
     }
 
     /** 能否交互（按钮 / 开关） */
-    enabled(n: RNode): boolean {
+    enabled(n: RNode, scope: Scope = {}): boolean {
         const v = n.props.enabled
         if (v === undefined) return true
-        return isExpr(v) ? asBool(evalExpr(v, this.evalEnv({}))) : Boolean(v)
+        return isExpr(v) ? asBool(evalExpr(v, this.evalEnv(scope))) : Boolean(v)
     }
 
     /** 子控件（含按钮 / 开关当前状态的子树） */
@@ -233,10 +237,10 @@ class Engine {
         const ox = n.props.offsetX !== undefined ? Number(this.value(n.props.offsetX, scope, 0)) * w : evalOffset(n.props.offset?.[0], parent.w)
         const oy = n.props.offsetY !== undefined ? Number(this.value(n.props.offsetY, scope, 0)) * h : evalOffset(n.props.offset?.[1], parent.h)
         const rect = { x: parent.x + from[0] * parent.w + ox - to[0] * w, y: parent.y + from[1] * parent.h + oy - to[1] * h, w, h }
-        return this.finish(n, rect, scope, z, clip)
+        return this.finish(n, rect, scope, z, clip, parent)
     }
 
-    finish(n: RNode, rect: Rect, scope: Scope, z: number, clip: Rect | undefined): Box {
+    finish(n: RNode, rect: Rect, scope: Scope, z: number, clip: Rect | undefined, parent: Rect): Box {
         const anim = this.env.time && n.props.anims ? sampleAnims(n.props.anims as (Anim | string)[], this.env.time()) : undefined
         if (anim && (anim.alpha !== undefined || anim.color || anim.clipRatio !== undefined)) {
             const p: Record<string, unknown> = { ...n.props }
@@ -246,8 +250,22 @@ class Engine {
             n = { ...n, props: p }
         }
         const myZ = z + (n.props.layer ?? 0)
+        let drag: Box['drag']
+        if (n.type === 'draggable') {
+            const direction: DragDirection = n.props.dragDirection ?? 'both'
+            const delta = this.env.dragOffset?.(n.path) ?? [0, 0]
+            const finite = (v: number) => Number.isFinite(v) ? v : 0
+            let dx = direction === 'both' || direction === 'horizontal' ? finite(delta[0]) : 0
+            let dy = direction === 'both' || direction === 'vertical' ? finite(delta[1]) : 0
+            const max: [number, number] | undefined = n.props.dragContained
+                ? [Math.max(0, parent.w - rect.w), Math.max(0, parent.h - rect.h)] : undefined
+            if (max) { dx = Math.min(max[0], Math.max(0, dx)); dy = Math.min(max[1], Math.max(0, dy)) }
+            drag = { direction, offset: [dx, dy], ...(max ? { max } : {}) }
+            rect = { ...rect, x: rect.x + dx, y: rect.y + dy }
+        }
         const box: Box = { node: n, rect, z: myZ, order: this.order++, clip, scope, children: [] }
-        if (n.type === 'button' || n.type === 'toggle') box.enabled = this.enabled(n)
+        if (drag) box.drag = drag
+        if (n.type === 'button' || n.type === 'toggle' || n.type === 'draggable') box.enabled = this.enabled(n, scope)
         const childClip = n.props.clip || n.type === 'scroll' ? intersect(clip, rect) : clip
         const s = this.childScope(n, scope)
         if (n.type === 'image') {
@@ -302,7 +320,7 @@ class Engine {
                     ? { x: rect.x + from[0] * rect.w + ox - to[0] * sz[0], y: rect.y + cursor + oy, w: sz[0], h: sz[1] }
                     : { x: rect.x + cursor + ox, y: rect.y + from[1] * rect.h + oy - to[1] * sz[1], w: sz[0], h: sz[1] }
                 cursor += vertical ? sz[1] : sz[0]
-                const b = this.finish(c, r, s, myZ, childClip)
+                const b = this.finish(c, r, s, myZ, childClip, rect)
                 b.state = stateOf(c)
                 box.children.push(b)
             })

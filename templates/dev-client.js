@@ -71,7 +71,7 @@ function show(id) {
         runner = runScreenInBrowser(built.screen, {
             manifest: built.manifest, paging: built.screen.paging(), title, formButtons: buttons, formButtonIcons: buttonIcons,
             log: (m) => log(m === '界面已关闭' ? '界面已关闭（点击左侧的界面名重新打开）' : m),
-            onShow: () => previewRef?.restartAnimations(),          // 游戏中重新打开时控件重新创建，动画从头开始
+            onShow: () => { previewRef?.resetDrags(); previewRef?.restartAnimations() }, // 表单重建时客户端拖动量和动画重置
         })
         stopRuntime = () => runner.stop()
     }

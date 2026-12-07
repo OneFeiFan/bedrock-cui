@@ -52,6 +52,7 @@ bedrock-cui 是第三方工具，与 Mojang Studios、Microsoft 没有关联，�
 - 手册网站的在线示例不使用 Mojang 的资源：英文字母也用 Unifont 绘制；界面贴图以 `scripts/build-site.mjs` 生成的近似替代图显示，物品图标以紫黑格占位图显示，不模仿原版的样子。
 - 不随源码分发：浏览器预览与测试用到的 12 张原版贴图（物品、`purpleBorder` 等），由 `scripts/fetch-vanilla-textures.mjs` 从 Mojang 的 bedrock-samples 下载，只在本机使用。
 - 参考资料：Mojang 的 [bedrock-samples](https://github.com/Mojang/bedrock-samples)（原版界面定义，用于对照 JSON UI 的结构与变量）。
+- `examples/legacy_achievements` 的构建包是单独的 Minecraft 界面示例，包含从 Java 1.11.2 提取或派生的窗口、节点、物品及方块纹理；源码仓库只保存提取脚本与来源记录，不保存这些生成的图片。预构建附加包与静态预览的素材不适用 MIT 许可证，具体来源与使用范围见[示例第三方声明](examples/legacy_achievements/THIRD_PARTY_NOTICES.md)。
 
 ## 开发工具（不随包分发）
 

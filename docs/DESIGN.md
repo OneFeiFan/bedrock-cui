@@ -2,6 +2,23 @@
 
 > 这份文档按版本记录设计决策与全部真机测试（PC 与安卓）。较新的结论在后面的章节里会更正较早的；以「✅ 真机确认」标注的为准。
 
+## 客户端拖动（未发布，国际版真机待确认）
+
+`Draggable extends Element` 编译为原生 `input_panel`，拖动控件自身及子树。`dragDirection` / `setDragDirection()` 为 `both`、`horizontal`、`vertical` 或 `none`，默认 `both`；`dragContained` / `setDragContained(on = true)` 默认关闭。非 `none` 时写入 `draggable`、`contained` 及 `button.menu_select` 到同名事件的 pressed 映射，含 `button_up_right_of_first_refusal:true`；`none` 省略拖动字段与输入映射。
+
+依据与范围：
+
+- [Mojang 原版 ui_common.json](https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/ui/ui_common.json) 的 `scrollbar_box` 使用原生单轴拖动及上述输入映射；[原作者 Draggable Element.json](https://raw.githubusercontent.com/boredape874/mcbe-json-ui-resource/main/Json%20ui%20tutorial/Custom%20Element%20Factories/Draggable%20Element.json) 展示 `input_panel` 的 `draggable:both`。原生拖动不需要服务端逐帧处理鼠标事件。
+- [网易官方 UI 说明](https://github.com/MCNeteaseDevs/netease-bedrock-wiki/blob/main/mcguide/18-%E7%95%8C%E9%9D%A2%E4%B8%8E%E4%BA%A4%E4%BA%92/30-UI%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3.md) 说明：子按钮优先接收输入；累计拖动位移独立于 `offset`，从 0 开始；`contained` 将累计量限制为 0 到父子尺寸差。中国版文档作为机制依据，不计为本项目国际版真机测试。
+- 比视口大的画布使用 `dragContained:false` 与外层裁剪。`contained` 并非以普通 `offset` 为中心的地图边界：负 `offset` 不改变累计量的零起点，父尺寸减自身尺寸也可能为负。
+- `Draggable` 自身直接读取 props 时，数据编译可能包一层与其等大的 `collection_item`，令 `contained` 的可移动范围成为 0。动态 `visible` / `enabled` 等放到外层定尺寸 `Panel`，较小的 `Draggable` 放在内部；不将原生尺寸差约束解释为跨数据包装仍有效的地图边界。
+- 位移只保留在客户端控件中，不写回对象属性，也不通知服务端。表单重开或工厂重建后丢失；当前 API 不提供读取或持久化拖动量。
+- 预览在排版完成的位置上叠加本地累计位移，子按钮优先，拖动过程不发送表单选择。`mountPreview().resetDrags()` 清除预览的本地位移。
+
+测试书新增「原生拖动」两页：双轴画布与可点击子开关，水平 / 垂直对照，较小卡片的 `contained` 边界，以及 `none` 下仍可点击的子开关。`npm run test-pack` 已生成测试包。待 PC 与安卓确认背景拖动、拖动后的按钮命中、按下后拖出再释放、裁剪外输入、单轴限制、重开复位。此处不标记「真机确认」。
+
+2026-12-07：成就地图在真实 Chromium 中通过 7 组交互验证，包括 1× / 2× / 3× 鼠标拖动和累计位移、节点点击、模态层阻挡、触屏拖动；无页面异常。网页验证不计为基岩版实测。编译与布局测试覆盖方向、contained、嵌套、stack / grid 和 props 包装；网页事件测试另覆盖取消、捕获、重置与动态 enabled。
+
 ## 0.00000 界面模型阶段 A：按钮的默认焦点（✅ 真机确认，测试包 1.36.0）
 
 defineScreen 的 props 演示（绿宝石右键）：点「点我」后表单关闭、脚本以新数据重新打开。快速连点时有概率整个表单关闭。

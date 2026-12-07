@@ -1,0 +1,30 @@
+{
+  "name": "legacy-achievements-bedrock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minecraft Java 1.11.2 legacy achievements recreated with bedrock-cui for Bedrock Edition",
+  "scripts": {
+    "assets:prepare": "node scripts/prepare-assets.mjs",
+    "dev": "node web.mjs",
+    "dev:inspect": "node dev.mjs",
+    "preview": "node web.mjs",
+    "preview:build": "node web.mjs --build",
+    "build": "node build.mjs",
+    "pack": "node build.mjs",
+    "pretest": "node scripts/check-assets.mjs",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "check:scripts": "node check-scripts.mjs"
+  },
+  "engines": { "node": ">=22.15.0" },
+  "dependencies": { "bedrock-cui": "file:../.." },
+  "devDependencies": {
+    "@minecraft/server": "2.0.0",
+    "@minecraft/server-ui": "2.2.0",
+    "@rollup/plugin-commonjs": "^28.0.2",
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "rollup": "^4.39.0",
+    "typescript": "^5.8.2",
+    "vite": "^8.3.8"
+  }
+}

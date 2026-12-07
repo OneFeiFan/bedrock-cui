@@ -236,7 +236,11 @@ export function lint(roots: RNode[], options: LintOptions = {}): LintIssue[] {
         visit(isExpr(e) ? e.node : undefined)
         return found
     }
-    walk(roots, (n) => {
+    walk(roots, (n, parent) => {
+        if (n.type === 'draggable' && n.props.dragContained && (n.props.dragDirection ?? 'both') !== 'none'
+            && parent?.type === 'collection_item' && n.props.size?.[0] === '100%' && n.props.size?.[1] === '100%') {
+            push('drag-contained-prop', 'warning', n, '直接读取 prop 的 Draggable 会被同尺寸集合项包裹，contained 按这个直接父控件计算后，可拖范围为 0。把动态 visible / enabled 等移到外层 Panel，并在其内给 Draggable 显式设置较小尺寸；外层 Panel 应大于 Draggable')
+        }
         for (const [key, v] of Object.entries(n.props)) {
             const d = decimalIn(v)
             if (isExpr(v)) {

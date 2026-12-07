@@ -15,6 +15,7 @@
 - **构建时的静态检查**：文字越界、被图片遮挡、只在手机上出现的折行问题等，给出控件路径与偏差的像素数。
 - **界面文件**：一个界面的数据、逻辑与页面写在一个文件中；单页、多页、选项卡是同一种写法，按钮用 `onClick()` 绑定方法，跳转只需说明去哪一页，鼠标不动也能连续点击与翻页。
 - **客户端动画**：透明度、位置、尺寸、裁剪比例的动画由游戏客户端播放。
+- **客户端拖动**：`Draggable` 编译为原生拖动容器，浏览器预览支持鼠标与触屏操作。
 - **与 sapdon 配合**：新建或接入 [sapdon](https://github.com/Meteage/sapdon) 项目，清单、UUID 与打包由 sapdon 负责。
 
 ## 快速开始
@@ -68,6 +69,14 @@ world.afterEvents.itemUse.subscribe((e) => { if (e.itemStack.typeId === 'minecra
 ```
 
 已有的 sapdon 项目也可以接入，见手册[在 sapdon 中使用](https://onefeifan.github.io/bedrock-cui/sapdon.html)。
+
+## 示例：旧日成就
+
+[examples/legacy_achievements](examples/legacy_achievements) 复刻 Java 1.11.2 的 34 项旧版成就，包含可拖动地图、前置关系、详情、玩家存档与玩法事件接入点。网页预览和游戏 JSON UI 使用同一棵组件树。
+
+开发入口、资源准备与构建步骤见[示例说明](examples/legacy_achievements/README.md)。已构建的 `LegacyAchievements.mcaddon` 与静态网页预览可从 [Releases](https://github.com/OneFeiFan/bedrock-cui/releases) 下载。
+
+示例保留原始触发条件：5 项自动检测，其余 29 项由可信玩法脚本接入，起始成就也需接入。网页交互与打包已验证；国际版 PC / 安卓游戏内效果尚待实机确认。
 
 ## 文档
 

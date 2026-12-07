@@ -17,6 +17,7 @@
 | `Row` | 类 | 横向的弹性布局：间距、主轴分布、交叉轴对齐、伸展。 |
 | `Column` | 类 | 纵向的弹性布局。 |
 | `Scroll` | 类 | 可滚动的区域，子控件纵向排列。 |
+| `Draggable` | 类 | 可拖动的容器。累计位移保留在客户端，子按钮优先处理点击。 |
 | `Button` | 类 | 按钮。外观由 default、hover、pressed 三个状态面板组成。 |
 | `Toggle` | 类 | 开关。同组互斥；外观由四个状态面板组成。 |
 | `Raw` | 类 | 原样输出的 JSON UI 元素。 |
@@ -120,6 +121,7 @@
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
+| `DragDirection` | 类型 | 客户端拖动方向：'both'、'horizontal'、'vertical' 或 'none'。 |
 | `ServerPaging` | 接口 | 一个界面的翻页路由表。 |
 | `LintIssue` | 接口 | 静态检查的一项结果：rule、level、path、message。 |
 | `TextureInfo` | 接口 | 贴图信息：size、nineslice、baseSize。 |

@@ -30,6 +30,7 @@
 
 - [选项卡](tabs.md)
 - [滚动](scroll.md)
+- [拖动](dragging.md)
 - [表达式](bindings.md)
 
 ### 脚本
@@ -49,6 +50,10 @@
 - [脚本端的性能](performance.md)
 - [生成普通网页](web-output.md)
 
+## 示例
+
+- [旧日成就](examples/legacy-achievements.md)
+
 ## 组件
 
 ### 控件
@@ -61,6 +66,7 @@
 - [Row 与 Column](components/row-column.md)
 - [Grid](components/grid.md)
 - [Scroll](components/scroll.md)
+- [Draggable](components/draggable.md)
 - [Button](components/button.md)
 - [Toggle](components/toggle.md)
 - [Raw](components/raw.md)

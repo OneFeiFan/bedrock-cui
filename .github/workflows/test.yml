@@ -25,3 +25,26 @@ jobs:
       # 手册：链接与代码块；API 参考与源码一致（API 改了而参考没更新就失败）
       - run: npm run docs:check
       - run: npm run docs:api && git diff --exit-code -- docs/guide/reference docs/guide/components
+
+  achievements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            examples/legacy_achievements/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r examples/legacy_achievements/requirements.txt
+      - run: npm ci
+      - run: npm ci --prefix examples/legacy_achievements
+      - run: npm --prefix examples/legacy_achievements run assets:prepare
+      - run: npm run example:achievements:test
+      - run: npm run example:achievements:build
+      - run: npm --prefix examples/legacy_achievements run check:scripts
+      - run: npm --prefix examples/legacy_achievements run preview:build

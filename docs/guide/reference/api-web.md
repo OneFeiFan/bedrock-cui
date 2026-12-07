@@ -18,4 +18,4 @@
 |---|---|---|
 | `PreviewOptions` | 接口 | mountPreview() 的选项。 |
 | `PreviewTexture` | 接口 | 预览使用的贴图：地址与贴图信息。 |
-| `Preview` | 接口 | mountPreview() 的返回值：表单数据的信号、resetToggles() 等。 |
+| `Preview` | 接口 | mountPreview() 的返回值：表单数据的信号、resetToggles()、清除本地拖动位移的 resetDrags() 等。 |

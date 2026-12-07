@@ -3,7 +3,7 @@
  *
  *   mountPreview(el, { root, textures, viewport, scale })
  *     · 数据：表单正文、表单按钮文字、标题都是信号（可在开发面板里改），改了自动重排重绘
- *     · 交互：鼠标悬停 / 按下按「最上层的按钮」判定，驱动按钮的三种状态；点击调用 onPress / onFormButton
+ *     · 交互：按层级与裁剪判断按钮；鼠标 / 触摸可拖动原生 Draggable，位移只保留在客户端
  *     · 贴图：像素风缩放；九宫格用 border-image；keep_ratio 按引擎算出的实际绘制矩形画
  */
 import { finalize, Panel, type Element } from '../core/element.js'
@@ -63,6 +63,8 @@ export interface Preview {
     compiled(namespace?: string): Record<string, unknown>
     /** 清空开关状态（模拟服务端重新打开表单：开关回到初始状态）；start = 服务端分页按路由打开到的页（组 → 序号） */
     resetToggles(start?: Record<string, number>): void
+    /** 清空客户端拖动位置（模拟游戏中重新创建表单）；普通数据更新与重排保留位置 */
+    resetDrags(): void
     /** 改屏幕大小（界面像素）：看响应式布局在手机 / 平板 / 电脑上的样子 */
     resize(width: number, height: number): void
     /** 动画从头播放（模拟游戏中界面重新打开：控件重新创建，动画从头开始） */
@@ -182,6 +184,8 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     const tick = () => { clock.value = (performance.now() - animStart) / 1000; animFrame = onScreen ? requestAnimationFrame(tick) : 0 }
     /** 滚动区域的滚动量（路径 → 像素） */
     const scrolls = signal<Record<string, number>>({})
+    /** 原生 draggable 的客户端位移：独立于服务端表单数据，不会发出按钮点击 */
+    const drags = signal<Record<string, [number, number]>>({})
     const flags = signal<Record<string, boolean>>({})
     const tree = (): RNode[] => {
         nodes = finalize(rootEl())
@@ -225,7 +229,6 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     // 先前画布按 CSS 像素画，150% 缩放下被浏览器放大 1.5 倍，文字发虚、形状走样（用户反馈）。缩放改变时重画
     const dprNow = () => (typeof window !== 'undefined' && window.devicePixelRatio) || 1
     const dpr = signal(dprNow())
-    if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dprNow() !== dpr.value) dpr.value = dprNow() })
     // 控件的位置与尺寸取整到设备像素：汉字字距 8.5，行内排版拆出的文字段常从 x.5 开始——摆在小数坐标上，浏览器会再插值一次、整段发虚
     const S = (v: number) => `${Math.round(v * scale * dpr.value) / dpr.value}px`
     // 裁剪区 = 祖先的裁剪框（相对这个元素，可以伸到元素外面：文字画布比控件大一圈——阴影、斜体、大字形图标——不能被控件自己的框切掉）
@@ -264,6 +267,10 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
             clip = `inset(${ins})`
         }
         set('clipPath', clip)
+        if (b.drag) {
+            const action = b.enabled === false || b.drag.direction === 'none' ? 'auto' : b.drag.direction === 'horizontal' ? 'pan-y' : b.drag.direction === 'vertical' ? 'pan-x' : 'none'
+            if (s.touchAction !== action) s.touchAction = action
+        }
     }
 
     /** 画一个元素的内容（位置由 place 设置） */
@@ -299,6 +306,9 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
             let st: RunStyle = PLAIN
             const uni = usesUnifont((b.lines ?? []).join('\n'))
             d.innerHTML = (b.lines ?? []).map((l) => { const r = lineHtml(l, rgb(n.props.color), st, fs, uni); st = r.end; return `<div>${r.html}</div>` }).join('')
+        } else if (n.type === 'draggable') {
+            // 只有拖动面的触摸禁用浏览器平移；其它预览区域仍可正常滚动网页。
+            d.style.pointerEvents = 'auto'
         } else if (!outlines.value) {
             return undefined
         }
@@ -332,7 +342,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     let elCache = new Map<string, HTMLElement[]>(), cacheGen = '', fallbackRequested = false
     const render = effect(() => {
         // 读信号 → 建立依赖
-        void formText.value; void formButtons.value; void formButtonIcons.value; void title.value; void outlines.value; void groups.value; void flags.value; void pixel.value; void startOf.value; void scrolls.value; void glyphLoaded.value; void tintLoaded.value; void dpr.value
+        void formText.value; void formButtons.value; void formButtonIcons.value; void title.value; void outlines.value; void groups.value; void flags.value; void pixel.value; void startOf.value; void scrolls.value; void drags.value; void glyphLoaded.value; void tintLoaded.value; void dpr.value
         const time = clock.value
         const vp = viewport.value
         screen.style.width = `${vp[0] * scale}px`; screen.style.height = `${vp[1] * scale}px`
@@ -346,6 +356,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
             buttonState: (path) => (st.pressed === path ? 'pressed' : st.hover === path ? 'hover' : 'default'),
             toggleChecked: checked,
             scrollOffset: (path) => scrolls.value[path] ?? 0,
+            dragOffset: (path) => drags.value[path] ?? [0, 0],
         })
         // 子集字体里没有的字（例如读者改了示例的文字）：加载完整字体，只加载一次，加载后重画。
         // 字形图标（私用区）画成图片，不在字体里
@@ -402,49 +413,149 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     })
     visibility?.observe(screen)
 
-    /** 最上层、可见、包含该点的按钮 / 开关 */
-    const hit = (x: number, y: number): Box | undefined => {
-        let found: Box | undefined
-        for (const b of drawOrder(current)) {
-            if (b.node.type !== 'button' && b.node.type !== 'toggle') continue
-            if (b.enabled === false) continue
-            const r = b.rect
-            const c = b.clip
-            if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) continue
-            if (c && (x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h)) continue
-            found = b
-        }
-        return found
+    const contains = (b: Box, x: number, y: number): boolean => {
+        const r = b.rect, c = b.clip
+        return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h
+            && (!c || (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h))
     }
-    const pos = (e: MouseEvent) => { const r = screen.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale] as const }
-    screen.addEventListener('mousemove', (e) => { hover.value = hit(...pos(e))?.node.path })
-    // 鼠标滚轮：滚动光标下最上层的滚动区域
+    /** 最上层视觉 / 输入节点的祖先链；空布局面板不消费输入，模态底板等上层视觉会阻止穿透。 */
+    const chainAt = (x: number, y: number): Box[] => {
+        const order = drawOrder(current)
+        let top: Box | undefined
+        for (const b of order) {
+            const type = b.node.type
+            if ((type === 'image' || type === 'label' || type === 'button' || type === 'toggle' || !!b.scroll || !!b.drag) && contains(b, x, y)) top = b
+        }
+        if (!top) return []
+        return order.filter((b) => (b.node.path === top.node.path || top.node.path.startsWith(`${b.node.path}/`)) && contains(b, x, y))
+            .sort((a, b) => b.node.path.length - a.node.path.length)
+    }
+    /** 最靠近命中节点的输入控件消费手势：子按钮、开关与滚动区域优先于其拖动父控件。 */
+    const targetAt = (x: number, y: number): Box | undefined => chainAt(x, y).find((b) =>
+        ((b.node.type === 'button' || b.node.type === 'toggle' || !!b.drag) && b.enabled !== false) || !!b.scroll)
+    const hit = (x: number, y: number): Box | undefined => {
+        const b = targetAt(x, y)
+        return b && (b.node.type === 'button' || b.node.type === 'toggle') ? b : undefined
+    }
+    const pos = (e: { clientX: number, clientY: number }): [number, number] => {
+        const r = screen.getBoundingClientRect()
+        return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]
+    }
+    type Gesture = {
+        kind: 'pointer' | 'mouse', pointerId?: number, pressPath?: string, dragPath?: string,
+        origin: [number, number], last: [number, number], dragging: boolean,
+    }
+    let gesture: Gesture | undefined
+    let lastPointer = -Infinity
+    const cancelGesture = () => {
+        const old = gesture
+        gesture = undefined
+        pressed.value = undefined
+        if (old?.pointerId !== undefined) {
+            try { if (screen.hasPointerCapture(old.pointerId)) screen.releasePointerCapture(old.pointerId) } catch { /* 已丢失或测试环境未实现 capture */ }
+        }
+    }
+    const begin = (kind: Gesture['kind'], point: [number, number], pointerId?: number) => {
+        if (disposed || gesture) return
+        const target = targetAt(...point)
+        hover.value = hit(...point)?.node.path
+        if (!target || target.scroll || target.drag?.direction === 'none') return
+        const button = target.node.type === 'button' || target.node.type === 'toggle'
+        gesture = { kind, pointerId, pressPath: button ? target.node.path : undefined, dragPath: target.drag ? target.node.path : undefined, origin: point, last: point, dragging: false }
+        pressed.value = gesture.pressPath
+        if (pointerId !== undefined) {
+            try { screen.setPointerCapture(pointerId) } catch { /* 合成事件或旧环境可能没有活动指针 */ }
+        }
+    }
+    const move = (point: [number, number]) => {
+        if (disposed) return
+        const g = gesture
+        if (!g?.dragPath) { hover.value = hit(...point)?.node.path; return }
+        const target = drawOrder(current).find((b) => b.node.path === g.dragPath)
+        if (!target?.drag || target.enabled === false || target.drag.direction === 'none') { cancelGesture(); return }
+        const { direction, offset, max } = target.drag
+        const horizontal = direction !== 'vertical', vertical = direction !== 'horizontal'
+        if (!g.dragging) {
+            // 用界面像素计量，缩放预览时手势阈值仍一致；子按钮从不转交给背景拖动。
+            if (Math.hypot(horizontal ? point[0] - g.origin[0] : 0, vertical ? point[1] - g.origin[1] : 0) < 3) return
+            g.dragging = true
+        }
+        const clamp = (value: number, max?: number) => max === undefined ? value : Math.min(max, Math.max(0, value))
+        const next: [number, number] = [
+            horizontal ? clamp(offset[0] + point[0] - g.last[0], max?.[0]) : 0,
+            vertical ? clamp(offset[1] + point[1] - g.last[1], max?.[1]) : 0,
+        ]
+        g.last = point
+        hover.value = undefined
+        if (next[0] !== offset[0] || next[1] !== offset[1]) drags.value = { ...drags.value, [g.dragPath]: next }
+    }
+    const end = (point: [number, number], touch = false) => {
+        const g = gesture
+        if (g?.dragPath) move(point)
+        const b = hit(...point)
+        const clicked = g?.pressPath && !g.dragging && b?.node.path === g.pressPath ? b : undefined
+        // 先释放手势；按钮回调可能同步重新打开表单或开始下一次交互。
+        cancelGesture()
+        hover.value = touch ? undefined : hit(...point)?.node.path
+        if (!clicked || disposed) return
+        const t = clicked.node
+        if (t.type === 'toggle') {
+            if (t.props.radio === false) flags.value = { ...flags.value, [t.name]: !checked(t) }
+            else groups.value = { ...groups.value, [t.props.group]: t.name }
+        } else {
+            t.props.onPress?.()
+            const idx = clicked.scope.collection?.index
+            if (idx !== undefined) options.onFormButton?.(idx, formButtons.value[idx] ?? '')
+        }
+    }
+    screen.addEventListener('pointerdown', (e) => {
+        lastPointer = performance.now()
+        if (e.button !== 0) return
+        begin('pointer', pos(e), e.pointerId)
+        if (gesture?.pointerId === e.pointerId) e.preventDefault()
+    })
+    screen.addEventListener('pointermove', (e) => {
+        lastPointer = performance.now()
+        if (gesture && (gesture.kind !== 'pointer' || gesture.pointerId !== e.pointerId)) return
+        move(pos(e))
+    })
+    screen.addEventListener('pointerup', (e) => {
+        lastPointer = performance.now()
+        if (e.button !== 0 || gesture?.kind !== 'pointer' || gesture.pointerId !== e.pointerId) return
+        end(pos(e), e.pointerType === 'touch')
+    })
+    screen.addEventListener('pointercancel', (e) => {
+        if (gesture?.kind === 'pointer' && gesture.pointerId === e.pointerId) { cancelGesture(); hover.value = undefined }
+    })
+    screen.addEventListener('lostpointercapture', (e) => {
+        if (gesture?.kind === 'pointer' && gesture.pointerId === e.pointerId) { cancelGesture(); hover.value = undefined }
+    })
+    screen.addEventListener('pointerleave', () => { hover.value = undefined })
+    // 老环境与既有合成 MouseEvent 测试仍可使用；真实 PointerEvent 的兼容鼠标事件只处理一次。
+    const legacyMouse = (e: MouseEvent) => (!e.isTrusted || typeof PointerEvent === 'undefined') && performance.now() - lastPointer > 800
+    screen.addEventListener('mousedown', (e) => { if (e.button === 0 && legacyMouse(e)) begin('mouse', pos(e)) })
+    screen.addEventListener('mousemove', (e) => { if (legacyMouse(e) && (!gesture || gesture.kind === 'mouse')) move(pos(e)) })
+    screen.addEventListener('mouseup', (e) => { if (e.button === 0 && legacyMouse(e) && gesture?.kind === 'mouse') end(pos(e)) })
+    screen.addEventListener('mouseleave', () => { hover.value = undefined; if (!gesture) pressed.value = undefined })
+    const outsideScreen = (e: MouseEvent) => !e.target || !(e.target instanceof Node) || !screen.contains(e.target)
+    const mouseMoveOutside = (e: MouseEvent) => { if (gesture?.kind === 'mouse' && legacyMouse(e) && outsideScreen(e)) move(pos(e)) }
+    const mouseUpOutside = (e: MouseEvent) => { if (e.button === 0 && gesture?.kind === 'mouse' && legacyMouse(e) && outsideScreen(e)) end(pos(e)) }
+    const onWindowResize = () => { cancelGesture(); if (dprNow() !== dpr.value) dpr.value = dprNow() }
+    if (typeof window !== 'undefined') {
+        window.addEventListener('mousemove', mouseMoveOutside)
+        window.addEventListener('mouseup', mouseUpOutside)
+        window.addEventListener('blur', cancelGesture)
+        window.addEventListener('resize', onWindowResize)
+    }
+    // 滚轮沿最上层节点的祖先链寻找滚动区域，也尊重裁剪与模态遮挡。
     screen.addEventListener('wheel', (e) => {
-        const [x, y] = pos(e)
-        let target: Box | undefined
-        const visit = (b: Box) => { const r = b.rect; if (b.scroll && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) target = b; b.children.forEach(visit) }
-        current.forEach(visit)
+        const target = chainAt(...pos(e)).find((b) => b.scroll)
         if (!target?.scroll) return
         e.preventDefault()
         const max = Math.max(0, target.scroll.content - target.scroll.view)
         const next = Math.min(max, Math.max(0, target.scroll.offset + Math.sign(e.deltaY) * 10))
         scrolls.value = { ...scrolls.value, [target.node.path]: next }
     }, { passive: false })
-    screen.addEventListener('mouseleave', () => { hover.value = undefined; pressed.value = undefined })
-    screen.addEventListener('mousedown', (e) => { pressed.value = hit(...pos(e))?.node.path })
-    screen.addEventListener('mouseup', (e) => {
-        const b = hit(...pos(e))
-        if (b && b.node.path === pressed.value && b.node.type === 'toggle') {
-            const t = b.node
-            if (t.props.radio === false) flags.value = { ...flags.value, [t.name]: !checked(t) }
-            else groups.value = { ...groups.value, [t.props.group]: t.name }
-        } else if (b && b.node.path === pressed.value) {
-            b.node.props.onPress?.()
-            const idx = b.scope.collection?.index
-            if (idx !== undefined) options.onFormButton?.(idx, formButtons.value[idx] ?? '')
-        }
-        pressed.value = undefined
-    })
 
     return {
         formText, formButtons, formButtonIcons, title, outlines,
@@ -452,10 +563,20 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         issues: () => compileNamespace('preview', { root: rootEl() }, { textures: (p) => textures[p] }).issues,
         compiled: (ns = 'preview') => compileNamespace(ns, { root: rootEl() }, { textures: (p) => textures[p] }).json,
         resetToggles: (start?: Record<string, number>) => { groups.value = {}; flags.value = {}; startOf.value = start ?? {} },
-        resize: (w: number, h: number) => { viewport.value = [w, h] },
+        resetDrags: () => { cancelGesture(); drags.value = {} },
+        resize: (w: number, h: number) => { cancelGesture(); viewport.value = [w, h] },
         restartAnimations: () => { animStart = performance.now(); clock.value = 0 },
         viewport,
-        dispose: () => { disposed = true; render.stop(); visibility?.disconnect(); cancelAnimationFrame(animFrame); animFrame = 0; screen.remove() },
+        dispose: () => {
+            disposed = true; cancelGesture(); render.stop(); visibility?.disconnect(); cancelAnimationFrame(animFrame); animFrame = 0
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('mousemove', mouseMoveOutside)
+                window.removeEventListener('mouseup', mouseUpOutside)
+                window.removeEventListener('blur', cancelGesture)
+                window.removeEventListener('resize', onWindowResize)
+            }
+            screen.remove()
+        },
     }
 }
 

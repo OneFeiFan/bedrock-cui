@@ -1,6 +1,6 @@
 {
   "name": "bedrock-cui",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "Minecraft 基岩版 JSON UI 的面向对象 UI 框架：一棵组件树 → 基岩版 JSON UI ＋ 浏览器预览（按游戏的排版规则画）＋ 静态检查；附带服务端表单的混合翻页、跨平台软换行与附加包打包",
   "keywords": [
     "minecraft",
@@ -60,7 +60,10 @@
     "docs:site": "node scripts/build-site.mjs",
     "test-pack": "node examples/cui_toggle_test/build.mjs",
     "e2e": "node scripts/e2e-create.mjs",
-    "docs:audit": "node scripts/audit-docs.mjs"
+    "docs:audit": "node scripts/audit-docs.mjs",
+    "example:achievements": "npm --prefix examples/legacy_achievements run dev",
+    "example:achievements:build": "npm --prefix examples/legacy_achievements run build",
+    "example:achievements:test": "npm --prefix examples/legacy_achievements test"
   },
   "devDependencies": {
     "@minecraft/server": "^2.0.0",

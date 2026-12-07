@@ -1,0 +1,45 @@
+{
+  "version": "1.11.2",
+  "client": {
+    "sha1": "db5aa600f0b0bf508aaf579509b345c4e34087be",
+    "size": 9198097,
+    "url": "https://piston-data.mojang.com/v1/objects/db5aa600f0b0bf508aaf579509b345c4e34087be/client.jar"
+  },
+  "assetIndex": {
+    "id": "1.11",
+    "sha1": "c64959fe73672e9b053b157f57b6aba318d0b3b5",
+    "size": 131073,
+    "totalSize": 125357479,
+    "url": "https://piston-meta.mojang.com/v1/packages/c64959fe73672e9b053b157f57b6aba318d0b3b5/1.11.json"
+  },
+  "language": {
+    "asset": "minecraft/lang/zh_cn.lang",
+    "sha1": "b1113faf699970ed81a1ae339683b6c6c01083f3",
+    "url": "https://resources.download.minecraft.net/b1/b1113faf699970ed81a1ae339683b6c6c01083f3"
+  },
+  "graphSource": {
+    "class": "nr",
+    "verification": "All34ids,gridcoordinates,parentfields,specialflags checked against official1.11.2 bytecode using javap.",
+    "data": "legacy-graph.1.11.2.json"
+  },
+  "potionIcon": {
+    "class": "nr",
+    "potionField": "ahb.C",
+    "type": "regeneration",
+    "color": "#CD5CAB"
+  },
+  "background": {
+    "origin": [
+      -224,
+      -200
+    ],
+    "size": [
+      640,
+      640
+    ],
+    "seed": 1112,
+    "composition": "Reconstructed strata; original tile artwork."
+  },
+  "blockIconRendering": "Original block model cuboids and textures; software orthographic projection and lighting reconstruction.",
+  "source": "Official Mojang version manifest and downloads; Minecraft artwork copyright Mojang/Microsoft."
+}

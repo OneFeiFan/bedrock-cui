@@ -10,7 +10,7 @@
  * Panel 的子控件按锚点与偏移绝对定位（与游戏里同义）；Label → 文字，§ 格式码 → 颜色、粗体、斜体；Image → <img>；层级 → z-index。
  * Link、Html 是网页专用的元素：编译成 JSON UI 时静态检查报错（web-only）。
  */
-import { Column, Element, Image, Label, Panel, Row, Scroll, Stack } from '../core/element.js'
+import { Column, Draggable, Element, Image, Label, Panel, Row, Scroll, Stack } from '../core/element.js'
 import { Align, Justify } from '../core/values.js'
 import { isExpr } from '../core/expr.js'
 import { BEDROCK_COLORS } from '../font/rich.js'
@@ -123,7 +123,7 @@ function render(el: Element, parent: Element | undefined, options: RenderHtmlOpt
     css('min-width', cssLength(minW)); css('min-height', cssLength(minH)); css('max-width', cssLength(maxW)); css('max-height', cssLength(maxH))
 
     // 位置：Panel 的子控件按锚点与偏移绝对定位
-    if (parent instanceof Panel && !(parent instanceof Link) && !(parent instanceof Html) && !inFlex) {
+    if ((parent instanceof Panel || parent instanceof Draggable) && !(parent instanceof Link) && !(parent instanceof Html) && !inFlex) {
         const from = anchorPoint(p.anchorFrom ?? p.anchor), to = anchorPoint(p.anchorTo ?? p.anchor)
         const [ox, oy] = ((p.offset as unknown[] | undefined) ?? [0, 0]).map((v) => cssLength(v) ?? '0px')
         css('position', 'absolute')
@@ -150,7 +150,7 @@ function render(el: Element, parent: Element | undefined, options: RenderHtmlOpt
         if (flex.justify) css('justify-content', JUSTIFY[flex.justify])
         if (flex.align) css('align-items', ALIGN[flex.align])
         if (el instanceof Scroll) css('overflow-y', 'auto')
-    } else if (el instanceof Panel && !(el instanceof Link) && el.children.some((c) => !(c instanceof Html))) {
+    } else if ((el instanceof Panel || el instanceof Draggable) && !(el instanceof Link) && el.children.some((c) => !(c instanceof Html))) {
         css('position', style.some((s) => s.startsWith('position:')) ? undefined : 'relative')
     }
 

@@ -15,7 +15,7 @@
  */
 import { _registerFormButtonFactory, PropRef, isExpr, propIndices, type Expr } from './expr.js'
 import type { Anim } from './anim.js'
-import type { Anchor, Dyn, Intrinsic, RGB, RNode, Size } from './node.js'
+import type { Anchor, DragDirection, Dyn, Intrinsic, RGB, RNode, Size } from './node.js'
 import { Align, Anchor as AnchorValue, Color, Insets, Justify, Length, Size as SizeValue, Texture, TextStyle, Vec2, type LengthLike, type TextAlign } from './values.js'
 import type { Anchor as AnchorName } from './node.js'
 
@@ -337,6 +337,23 @@ function cloneInto(el: Element, map: Map<Element, Element>): Element {
 export class Panel extends Element {
     readonly type = 'panel' as const
     constructor() { super() }
+}
+
+/** 原生 input_panel：在客户端拖动自身及子控件，不触发服务端方法。 */
+export class Draggable extends Element {
+    readonly type = 'draggable' as const
+    constructor() { super({ dragDirection: 'both' }) }
+    /** 可拖动的轴；none 关闭输入映射。 */
+    get dragDirection(): DragDirection { return this.props.dragDirection ?? 'both' }
+    set dragDirection(v: DragDirection) {
+        if (!['both', 'horizontal', 'vertical', 'none'].includes(v)) throw new Error(`无效的拖动方向：${v}`)
+        this.props.dragDirection = v
+    }
+    setDragDirection(v: DragDirection): this { this.dragDirection = v; return this }
+    /** 限制累计拖动量为 0 到父尺寸减自身尺寸；与普通 offset 独立。 */
+    get dragContained(): boolean { return Boolean(this.props.dragContained) }
+    set dragContained(v: boolean) { this.props.dragContained = Boolean(v) }
+    setDragContained(on = true): this { this.dragContained = on; return this }
 }
 
 /** 堆叠面板（stack_panel）：子控件沿一个方向依次排列 */
@@ -680,7 +697,7 @@ export class Scroll extends Flex {
 }
 
 const PREFIX: Record<Intrinsic, string> = {
-    panel: 'panel', stack: 'stack', grid: 'grid', image: 'image', label: 'label', button: 'button', toggle: 'toggle', collection_item: 'item', raw: 'raw', scroll: 'scroll',
+    panel: 'panel', stack: 'stack', grid: 'grid', image: 'image', label: 'label', button: 'button', toggle: 'toggle', collection_item: 'item', raw: 'raw', scroll: 'scroll', draggable: 'draggable',
 }
 
 function snapshot(list: Element[], parentPath: string): RNode[] {

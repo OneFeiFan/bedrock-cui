@@ -26,7 +26,7 @@ const card = new Panel().setSize(200, 40).add(
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `orientation` | `setOrientation()` | `"vertical" \| "horizontal" \| undefined` | 排列方向（缺省 vertical） |
+| `orientation` | `setOrientation()` | `"horizontal" \| "vertical" \| undefined` | 排列方向（缺省 vertical） |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

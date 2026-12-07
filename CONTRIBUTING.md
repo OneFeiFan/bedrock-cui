@@ -27,6 +27,7 @@ npm test
 | `templates` | `bedrock-cui create` 的项目文件、`bedrock-cui dev` 的页面 |
 | `examples/cui_toggle_test` | 真机测试包（sapdon 项目） |
 | `examples/sapdon-project` | 接入已有 sapdon 项目的示例 |
+| `examples/legacy_achievements` | Java 1.11.2 旧成就复刻：拖动地图、网页预览、玩家存档与事件接入 |
 | `docs/guide` | 手册；`docs/DESIGN.md` 是设计与真机测试的记录 |
 | `tests` | 测试 |
 
@@ -45,6 +46,9 @@ npm test
 | `npm run docs:check` | 检查手册的链接，运行并类型检查其中的代码块 |
 | `npm run docs:api` | 由源码生成 API 参考与组件页的属性表 |
 | `npm run docs:site` | 生成手册网站到 `site-dist/` |
+| `npm run example:achievements` | 启动旧成就示例的网页预览（先按示例 README 安装依赖与准备资源） |
+| `npm run example:achievements:build` | 构建 `examples/legacy_achievements/dev/LegacyAchievements.mcaddon` |
+| `npm run example:achievements:test` | 运行旧成就示例的存档、触发器与界面测试 |
 
 ## 真机测试
 
@@ -60,4 +64,4 @@ npm test
 
 ## 不随源码分发的资源
 
-字体（GNU Unifont、Minecraft 的 `ascii.png`）与原版贴图不在仓库中，由 `scripts/fetch-fonts.mjs` 与 `scripts/fetch-vanilla-textures.mjs` 下载到本机，只在本机使用。
+字体（GNU Unifont、Minecraft 的 `ascii.png`）与原版贴图不在源码仓库中，由资源准备脚本下载到本机。旧成就示例另有资源提取脚本，其构建包包含界面所需的 Mojang 素材；来源与使用范围见[示例第三方声明](examples/legacy_achievements/THIRD_PARTY_NOTICES.md)。这些素材不适用框架的 MIT 许可证。

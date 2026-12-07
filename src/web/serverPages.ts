@@ -31,7 +31,7 @@ export class ServerPagesPreview {
     get current(): string { return this.page }
 
     /** 模拟点了第 index 个表单按钮：翻页 / 原地不动 → 「重开表单」（换标题与按钮、开关回到初始状态），返回 true；界面自己的按钮返回 false */
-    press(index: number, preview?: { resetToggles(): void }): boolean {
+    press(index: number, preview?: { resetToggles(): void, resetDrags?(): void }): boolean {
         const next = pagingResponse(this.paging, index, this.page, this.dir)
         if (next.kind === 'own') return false
         this.page = next.page; this.dir = next.dir
@@ -39,6 +39,7 @@ export class ServerPagesPreview {
         this.formButtons.value = pagingButtons(this.paging, this.page, this.dir, this.own(this.page))
         this.formButtonIcons.value = this.icons()
         preview?.resetToggles()
+        preview?.resetDrags?.()
         return true
     }
 }

@@ -177,6 +177,19 @@ class Compiler {
         let key = n.name
         switch (n.type) {
             case 'panel': out.type = 'panel'; break
+            case 'draggable': {
+                out.type = 'input_panel'
+                out.contained = Boolean(p.dragContained)
+                const direction = p.dragDirection ?? 'both'
+                if (direction !== 'none') {
+                    out.draggable = direction
+                    out.button_mappings = [{
+                        from_button_id: 'button.menu_select', to_button_id: 'button.menu_select',
+                        mapping_type: 'pressed', button_up_right_of_first_refusal: true,
+                    }]
+                }
+                break
+            }
             case 'stack': out.type = 'stack_panel'; out.orientation = p.orientation ?? 'vertical'; break
             case 'grid': out.type = 'grid'; out.grid_dimensions = p.dims; break
             case 'image':

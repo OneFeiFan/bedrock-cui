@@ -8,9 +8,10 @@
  *   3. 两组开关互不干扰：物品详情弹层（第二组）关掉后回到原来那页
  *   4. 与表单数据混用：物品格子是开关，提示框里的运行期数据来自表单按钮文字；弹层里的数据来自表单正文
  *   5. 诊断：最后一页列出每个开关的选中状态（同序号的开关会不会一起选中）
+ *   6. 原生拖动：双轴 / 单轴、contained 边界、子按钮点击与重开复位（国际版待真机确认）
  */
 import { softWrap } from 'bedrock-cui/runtime'
-import { Anchor, Color, GlyphSheet, Image, InlineIcon, Insets, Label, Length, Panel, Paragraph, Size, Stack, Text, TextStyle, Toggle, paginate, textWidth, toggleState } from 'bedrock-cui'
+import { Anchor, Color, Draggable, GlyphSheet, Image, InlineIcon, Insets, Label, Length, Panel, Paragraph, Size, Stack, Text, TextStyle, Texture, Toggle, paginate, textWidth, toggleState } from 'bedrock-cui'
 import { FormButton, Pages, form } from 'bedrock-cui/internal'
 
 export const T = {
@@ -215,7 +216,8 @@ export function buildBook(options = {}) {
         new RowLink(pages, 'diamond', T.diamond, '钻石', 38),
         new RowLink(pages, 'about', T.book_item, '检查清单', 56),
         new RowLink(pages, 'tlayer', T.paper, '叠放规则验证', 74),
-        new RowLink(pages, 'tinline', T.emerald, '行内图标（Text）', 92)))
+        new RowLink(pages, 'tinline', T.emerald, '行内图标（Text）', 92),
+        new RowLink(pages, 'tdrag', T.map, '原生拖动', 110)))
     home.add(arrow(pages, 'home', 'sword', 'right'))
 
     // 钻石剑
@@ -242,6 +244,7 @@ export function buildBook(options = {}) {
     about.add(arrow(pages, 'about', 'diamond', 'left'))
 
     buildTextPages(pages)
+    buildDragPages(pages)
 
     // 「原地不动」（库的 stayButton：优先级 50，当前方向没有箭头时接住鼠标没动的点击）
     root.add(pages.stayButton())
@@ -262,6 +265,57 @@ export function buildBook(options = {}) {
     root.add(close)
     PAGING = pages.serverPaging(FORM.title)
     return root
+}
+
+// ───────────── 原生拖动（国际版待真机确认） ─────────────
+
+function buildDragPages(pages) {
+    const fill = (color) => new Image(Texture.SOLID).setSize(Size.full()).setColor(color)
+    const frame = (height, y) => new Panel().setSize(110, height).setAnchor(TOP_LEFT).setOffset(0, y).setClip()
+        .add(fill(Color.hex('#c0b18d')))
+    /** @param {string} caption @param {number} width @param {number} height @param {import('bedrock-cui').DragDirection} [direction] */
+    const surface = (caption, width, height, direction = 'both') => new Draggable().setSize(width, height).setAnchor(TOP_LEFT).setDragDirection(direction)
+        .add(fill(Color.hex('#263544')), new Label(caption).setColor(WHITE).setFontScale(0.75).setAnchor(TOP_LEFT).setOffset(4, 4))
+    // 非单选开关提供可见的点击反馈，不触发表单重开，便于检查拖动后的命中位置。
+    const probe = (name) => {
+        const toggle = new Toggle(`drag_${name}`, 0).setName(`drag_probe_${name}`).setRadio(false).setDefaultState(false).setSize(44, 16).setAnchor(TOP_LEFT)
+        const art = (checked, hover) => [
+            fill(Color.hex(checked ? (hover ? '#4f915d' : '#386b45') : (hover ? '#8a734d' : '#685840'))),
+            new Label(checked ? '已选中' : '点我').setColor(WHITE).setLayer(2),
+        ]
+        toggle.unchecked.add(...art(false, false))
+        toggle.checked.add(...art(true, false))
+        toggle.uncheckedHover.add(...art(false, true))
+        toggle.checkedHover.add(...art(true, true))
+        return toggle
+    }
+
+    const drag = pages.page('tdrag')
+    // 大画布故意越出视口；外层裁剪控制显示范围，allowOverflow 避免安全区检查误报。
+    const map = surface('双轴背景', 164, 112).setName('drag_both').setOffset(-18, -10).allowOverflow()
+    map.children[1].setOffset(28, 16)
+    for (let x = 24; x < 164; x += 24) map.add(new Image(Texture.SOLID).setColor(Color.hex('#405566')).setSize(1, 112).setAnchor(TOP_LEFT).setOffset(x, 0))
+    for (let y = 24; y < 112; y += 24) map.add(new Image(Texture.SOLID).setColor(Color.hex('#405566')).setSize(164, 1).setAnchor(TOP_LEFT).setOffset(0, y))
+    map.add(probe('both').setOffset(44, 42), new Label('终点').setColor(WHITE).setAnchor(TOP_LEFT).setOffset(126, 88))
+    drag.add(new Side('L').add(new Title('双轴与子按钮'), frame(74, 24).add(map),
+        new Body('拖背景：双轴移动。\n点按钮：切换选中。', 106)))
+    drag.add(new Side('R').add(new Title('单轴对照'),
+        frame(34, 24).add(surface('水平', 60, 20, 'horizontal').setName('drag_horizontal').setOffset(6, 7)),
+        new Body('只能水平移动。', 62),
+        frame(44, 84).add(surface('垂直', 40, 20, 'vertical').setName('drag_vertical').setOffset(35, 5)),
+        new Body('只能垂直移动。', 132)))
+    drag.add(arrow(pages, 'tdrag', 'home', 'left'), arrow(pages, 'tdrag', 'tdragbounds', 'right'))
+
+    const bounds = pages.page('tdragbounds')
+    // 从零 offset 开始：原生 contained 约束的是独立的累计位移，不适合包住更大的地图。
+    bounds.add(new Side('L').add(new Title('contained 边界'),
+        frame(74, 24).add(surface('边界', 40, 22).setName('drag_contained').setDragContained()),
+        new Body('从左上向右下拖动；到边缘应停止。', 106)))
+    bounds.add(new Side('R').add(new Title('关闭拖动'),
+        frame(74, 24).add(surface('none', 90, 50, 'none').setName('drag_none').setOffset(10, 10).add(probe('none').setOffset(23, 24))),
+        new Body('背景不拖动，子按钮仍可点击。', 106),
+        new Label('翻页重开后，位移归零。').setColor(BODY).setFontScale(0.6).setAnchor(TOP_LEFT).setOffset(0, 144)))
+    bounds.add(arrow(pages, 'tdragbounds', 'tdrag', 'left'), arrow(pages, 'tdragbounds', 'home', 'right'))
 }
 
 // ───────────── 文本测试 ─────────────

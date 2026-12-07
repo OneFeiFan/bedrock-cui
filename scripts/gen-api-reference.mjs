@@ -29,6 +29,7 @@ const PAGES = [
             ['Row', '横向的弹性布局：间距、主轴分布、交叉轴对齐、伸展。'],
             ['Column', '纵向的弹性布局。'],
             ['Scroll', '可滚动的区域，子控件纵向排列。'],
+            ['Draggable', '可拖动的容器。累计位移保留在客户端，子按钮优先处理点击。'],
             ['Button', '按钮。外观由 default、hover、pressed 三个状态面板组成。'],
             ['Toggle', '开关。同组互斥；外观由四个状态面板组成。'],
 
@@ -100,6 +101,7 @@ const PAGES = [
             ['withMetricsProfile', '在回调期间使用指定的字宽档案。'],
         ]],
         ['类型', [
+            ['DragDirection', "客户端拖动方向：'both'、'horizontal'、'vertical' 或 'none'。"],
             ['ServerPaging', '一个界面的翻页路由表。'],
             ['LintIssue', '静态检查的一项结果：rule、level、path、message。'],
             ['TextureInfo', '贴图信息：size、nineslice、baseSize。'],
@@ -159,7 +161,7 @@ const PAGES = [
             ['runScreenInBrowser', '在浏览器中运行界面文件的逻辑（bedrock-cui dev 与手册网站的预览共用）：点击 → 方法 → 重新显示；游戏 API 为模拟对象。'],
             ['ScreenPreviewOptions', 'runScreenInBrowser 的选项：清单、路由表、预览的表单数据、日志。'],
         ]],
-        ['类型', [['PreviewOptions', 'mountPreview() 的选项。'], ['PreviewTexture', '预览使用的贴图：地址与贴图信息。'], ['Preview', 'mountPreview() 的返回值：表单数据的信号、resetToggles() 等。']]],
+        ['类型', [['PreviewOptions', 'mountPreview() 的选项。'], ['PreviewTexture', '预览使用的贴图：地址与贴图信息。'], ['Preview', 'mountPreview() 的返回值：表单数据的信号、resetToggles()、清除本地拖动位移的 resetDrags() 等。']]],
     ]]] },
     { file: 'api-dom.md', title: 'bedrock-cui/dom', intro: '网页输出：将组件树渲染为 HTML。', modules: [['bedrock-cui/dom', 'src/dom/index.ts', [
         ['渲染', [

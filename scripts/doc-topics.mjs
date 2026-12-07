@@ -7,7 +7,7 @@ export const TOPICS = {
     Panel: 'elements.md#控件', Image: 'images.md#image', Label: 'text.md#label', Paragraph: 'text.md#paragraph',
     Text: 'text.md#文字中的图标', InlineIcon: 'text.md#文字中的图标', TextStyle: 'text.md#label',
     Stack: 'elements.md#控件', Row: 'layout.md#弹性布局', Column: 'layout.md#弹性布局', Grid: 'elements.md#控件',
-    Scroll: 'scroll.md#scroll', Toggle: 'tabs.md#单个开关toggle', Raw: 'components/raw.md',
+    Scroll: 'scroll.md#scroll', Draggable: 'dragging.md', Toggle: 'tabs.md#单个开关toggle', Raw: 'components/raw.md',
     // 值类型
     Size: 'layout.md#尺寸', Length: 'layout.md#尺寸', Anchor: 'layout.md#锚点与偏移', Insets: 'layout.md#内边距',
     Justify: 'layout.md#弹性布局', Align: 'layout.md#弹性布局', Color: 'images.md#颜色与透明度', Texture: 'images.md#image',

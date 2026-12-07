@@ -1,12 +1,12 @@
 // 表达式（form 等底层接口在 bedrock-cui/internal）
 export { lit, ref, variable, isExpr, toggleState, compileExpr, evalExpr, asBool, Expr, PropRef, type Source, type Op, type ExprNode, type Value, type ExprLike, type CompiledExpr, type EvalEnv } from './core/expr.js'
 // node.ts 的 Size / Anchor 是内部的 JSON 写法，对外改名（Size / Anchor 这两个名字给值类型用）
-export type { Size as SizeJson, Anchor as AnchorName, Dyn, RGB, Intrinsic, RNode } from './core/node.js'
+export type { Size as SizeJson, Anchor as AnchorName, Dyn, RGB, DragDirection, Intrinsic, RNode } from './core/node.js'
 export { walk } from './core/node.js'
 export * from './core/values.js'
 export * from './core/glyphs.js'
 export * from './core/inline.js'
-export { Element, Panel, Stack, Grid, Image, Label, Raw, Button, Toggle, Flex, Row, Column, Scroll, finalize, type LayoutOptions } from './core/element.js'
+export { Element, Panel, Draggable, Stack, Grid, Image, Label, Raw, Button, Toggle, Flex, Row, Column, Scroll, finalize, type LayoutOptions } from './core/element.js'
 export * from './core/reactivity.js'
 export * from './font/metrics.js'
 export * from './font/rich.js'

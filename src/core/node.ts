@@ -9,8 +9,10 @@ export type Anchor = 'top_left' | 'top_middle' | 'top_right' | 'left_middle' | '
 /** 静态值，或绑定表达式（运行期由游戏计算） */
 export type Dyn<T> = T | Expr
 export type RGB = [number, number, number]
+/** 客户端拖动方向；none 关闭拖动。 */
+export type DragDirection = 'both' | 'horizontal' | 'vertical' | 'none'
 
-export type Intrinsic = 'panel' | 'stack' | 'grid' | 'image' | 'label' | 'button' | 'toggle' | 'collection_item' | 'raw' | 'scroll'
+export type Intrinsic = 'panel' | 'stack' | 'grid' | 'image' | 'label' | 'button' | 'toggle' | 'collection_item' | 'raw' | 'scroll' | 'draggable'
 
 /** 快照节点：名字确定、只有内置控件 */
 export interface RNode {
