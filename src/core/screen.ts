@@ -396,8 +396,9 @@ export class Screen {
             dst.parent = parent
             src.parent = undefined
         }
-        const PLACE = ['anchor', 'offset', 'offsetX', 'offsetY', 'layer', 'visible', 'minSize', 'maxSize', 'grow', 'name'] as const
+        const PLACE = ['anchor', 'offset', 'offsetX', 'offsetY', 'layer', 'visible', 'minSize', 'maxSize', 'grow'] as const
         const place = (src: Element, dst: Element) => {
+            dst.name = src.name
             for (const k of PLACE) if ((src.props as Record<string, unknown>)[k] !== undefined) (dst.props as Record<string, unknown>)[k] = (src.props as Record<string, unknown>)[k]
             if (src.size !== undefined) dst.size = src.size
         }
@@ -430,7 +431,10 @@ export class Screen {
             place(src, wrap)
             const always = [...src.children]
             for (const c of always) src.remove(c)
-            wrap.add(t, ...always)
+            // Always-visible art belongs to the toggle's input subtree. Sibling
+            // images cover the toggle in preview hit testing and break links.
+            t.add(...always)
+            wrap.add(t)
             replace(src, wrap)
         }
         const actions: Button[] = []

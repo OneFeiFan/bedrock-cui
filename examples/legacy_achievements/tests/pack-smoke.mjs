@@ -161,12 +161,36 @@ function assertFormalForm(host) {
   const form = host.forms.at(-1)
   assert.ok(form, 'Command must reach the real ActionFormData boundary')
   assert.match(form.title, /cui_ui:legacy_achievements/)
-  assert.equal(form.buttons.length, 79)
+  assert.equal(form.buttons.length, 37, 'Only header, count, 34 statuses and close are sent by the server')
   assert.equal(form.buttons[0].text, '@p0|成就')
   assert.equal(form.buttons[1].text, '@p1|0 / 34')
   assert.equal(host.player.values.size, 0, 'Opening UI must not award or save achievements')
   return form
 }
+
+test('shipped details are native client toggles with no selection or dismissal form actions', () => {
+  assert.deepEqual(manifest.buttons.map(button => button.method), ['__close'])
+  assert.deepEqual(manifest.data.map(data => data.name), ['headerTitle', 'countText', 'statuses'])
+  const toggles = []
+  function walk(value) {
+    if (!value || typeof value !== 'object') return
+    for (const [key, child] of Object.entries(value)) {
+      if (key.endsWith('@common.toggle')) toggles.push([key, child])
+      walk(child)
+    }
+  }
+  for (const [name, data] of entries) {
+    if (name.startsWith('LegacyAchievements_RP/ui/') && name.endsWith('.json')) walk(JSON.parse(data.toString('utf8')))
+  }
+  const definitions = JSON.parse(fs.readFileSync(new URL('../data/legacy-graph.1.11.2.json', import.meta.url), 'utf8'))
+  for (const { id } of definitions) {
+    const opener = toggles.find(([name]) => name === 'achievement_details_' + id + '_l1@common.toggle')
+    assert.ok(opener, 'Native detail opener must exist for ' + id)
+    assert.equal(opener[1].$toggle_binding_type, 'none')
+    assert.equal(opener[1].$toggle_name, 'achievement_details')
+    assert.ok(toggles.some(([name]) => name.startsWith('achievement_details_none_l')), 'Native dismissal must stay client-side')
+  }
+})
 
 test('shipped empty-message open command reaches real screen registry, runtime and form', async () => {
   const host = await boot()

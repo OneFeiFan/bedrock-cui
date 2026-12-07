@@ -1,4 +1,4 @@
-import { Anchor, Button, Close, Color, Draggable, Image, Label, Length, Page, Panel, Texture, defineUI } from 'bedrock-cui'
+import { Anchor, Close, Color, Draggable, Image, Label, Length, Link, Page, Panel, Paragraph, Tabs, Texture, defineUI } from 'bedrock-cui'
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID } from '../data/achievements.mjs'
 
 const T = 'textures/legacy_achievements/'
@@ -33,8 +33,8 @@ function connector(graph, child, state) {
     graph.add(line)
   }
 }
-function node(a, state, selected, select) {
-  const b = place(new Button().onClick(select,a.id).setName('node_'+a.id), a.x*24-2, a.y*24-2,26,26).setLayer(3)
+function node(a, state) {
+  const b = place(new Link('achievement_details:'+a.id).setName('node_'+a.id), a.x*24-2, a.y*24-2,26,26).setLayer(3)
   for (const [status, tint] of [['done','#ffffff'],['available','#bfbfbf'],['locked','#555555']]) {
     const appearance = place(new Panel().setVisible(state.eq(status)),0,0,26,26)
     appearance.add(pic(a.special?'node_special':'node',0,0,26,26).setColor(Color.hex(tint)))
@@ -43,9 +43,26 @@ function node(a, state, selected, select) {
   }
   b.setVisible(state.ne('hidden'))
   b.hover.add(place(new Panel(),0,0,26,26).setLayer(6).add(...border('#f7f3d2',26,26)))
-  b.pressed.add(place(new Panel(),0,0,26,26).setLayer(6).add(...border('#ffff7c',26,26)))
-  b.add(place(new Panel().setVisible(selected.eq(a.id)),0,0,26,26).setLayer(5).add(...border('#ffe87a',26,26)))
+  b.selected.add(place(new Panel(),0,0,26,26).setLayer(6).add(...border('#ffe87a',26,26)))
   return b
+}
+function detailPage(a, state) {
+  const full = Length.pct(100)
+  const page = new Page().setName('detail_page_'+a.id)
+  // Both links stay in the current form. A self-link on the card also consumes
+  // native input: a visual Panel alone does not block the map's toggles.
+  page.add(place(new Link('achievement_details:none').setName('detail_backdrop_'+a.id),4,20,full.minus(8),full.minus(24)))
+  const detail = place(new Link('achievement_details:'+a.id).setName('details_'+a.id),0,0,280,108).setAnchor(Anchor.CENTER).setLayer(1)
+  detail.add(rect('#100b18',0,0,full,108),...border('#51366c',full,108))
+  detail.add(place(new Image(a.icon),10,10,20,20).setLayer(2))
+  detail.add(text(`${a.special?'§e':'§f'}${a.title}`,38,10,232,20,'#ffffa0'))
+  for (const [status, label] of [['done','§a已获得'],['available','§e可解锁'],['locked','§7尚未解锁']]) {
+    detail.add(text(label,38,33,232,10,'#c8c8c8').setVisible(state.eq(status)))
+  }
+  detail.add(place(new Paragraph(a.criterionDescription,260).setColor(Color.hex('#d0d0d0')).setAlign('left').setShadow(false).setLayer(12),10,51,260,32))
+  detail.add(text(a.parent?`前置：${ACHIEVEMENT_BY_ID[a.parent].title}`:'起始成就 · 无前置条件',10,85,260,20,'#aaa5ad'))
+  page.add(detail)
+  return page
 }
 function achievementPage(d) {
   const full = Length.pct(100)
@@ -65,44 +82,30 @@ function achievementPage(d) {
   // Preserve the background's pixel scale instead of stretching its ores.
   for (const x of [-640,0]) for (const y of [-640,0]) graph.add(pic('background',x,y,640,640))
   ACHIEVEMENTS.forEach((a,i) => { if(a.parent) connector(graph,a,d.statuses[i]) })
-  ACHIEVEMENTS.forEach((a,i) => graph.add(node(a,d.statuses[i],d.selected,d.select)))
+  ACHIEVEMENTS.forEach((a,i) => graph.add(node(a,d.statuses[i])))
   canvas.add(graph); yMover.add(canvas); xMover.add(yMover); viewport.add(xMover); root.add(viewport)
   const close = place(new Close().setName('close'),-4,3,14,14).setAnchor(Anchor.TOP_RIGHT).setLayer(30)
   close.default.add(...closeMark('#404040'))
   close.hover.add(rect('#b54d45',0,0,14,14),...closeMark('#ffffff'))
   close.pressed.add(rect('#80352f',0,0,14,14),...closeMark('#ffffff'))
   root.add(close)
-  // A touch/gamepad friendly detail card. The map itself retains the original geometry.
-  const detailHitRegion = place(new Panel().setClip(),4,20,full.minus(8),full.minus(24)).setLayer(19)
-  detailHitRegion.add(place(new Button().onClick(d.dismiss).setName('detail_backdrop').setVisible(d.detailsOpen),0,0,512,304))
-  root.add(detailHitRegion)
-  const detail = place(new Panel().setName('details').setVisible(d.detailsOpen),0,0,280,108).setAnchor(Anchor.CENTER).setLayer(20)
-  detail.add(rect('#100b18',0,0,full,108),...border('#51366c',full,108))
-  detail.add(place(new Image(d.detailIcon),10,10,20,20).setLayer(2))
-  detail.add(text(d.detailTitle,38,10,232,20,'#ffffa0'),text(d.detailState,38,33,232,10,'#c8c8c8'))
-  detail.add(text(d.detailDescription,10,51,260,32,'#d0d0d0'),text(d.detailParent,10,85,260,20,'#aaa5ad'))
-  root.add(detail)
+  // The map is outside this client-only group, so opening/closing a detail never
+  // recreates its Draggable or discards the client's accumulated offset.
+  root.add(new Tabs({
+    none: () => new Page(),
+    ...Object.fromEntries(ACHIEVEMENTS.map((a,i)=>[a.id,()=>detailPage(a,d.statuses[i])])),
+  }).setName('achievement_details').startAt('none').setLayer(19))
   return root
 }
 
 export default defineUI({
   id:'cui_ui:legacy_achievements',
   props:{earned:{type:String,default:encode(DEMO_IDS)},demo:{type:Boolean,default:true}},
-  state(){return {selected:'buildWorkBench',detailsOpen:false}},
   computed:{
     effectiveEarned(){return decodeEarned(this.earned)},
     statuses(){return ACHIEVEMENTS.map(a=>nodeStatus(a,this.effectiveEarned,false))},
     headerTitle(){return this.demo?'成就 · 演示':'成就'},
     countText(){return `${this.effectiveEarned.size} / 34`},
-    detailIcon(){return {text:'',icon:ACHIEVEMENT_BY_ID[this.selected].icon}},
-    detailTitle(){const a=ACHIEVEMENT_BY_ID[this.selected];return `${a.special?'§e':'§f'}${a.title}`},
-    detailState(){const s=nodeStatus(ACHIEVEMENT_BY_ID[this.selected],this.effectiveEarned,true);return s==='done'?'§a已获得':s==='available'?'§e可解锁':'§7尚未解锁'},
-    detailDescription(){return ACHIEVEMENT_BY_ID[this.selected].criterionDescription},
-    detailParent(){const a=ACHIEVEMENT_BY_ID[this.selected];return a.parent?`前置：${ACHIEVEMENT_BY_ID[a.parent].title}`:'起始成就 · 无前置条件'},
-  },
-  methods:{
-    select(id){if(!ACHIEVEMENT_BY_ID[id])return;this.selected=id;this.detailsOpen=true},
-    dismiss(){this.detailsOpen=false},
   },
   page:achievementPage,
 })

@@ -49,11 +49,13 @@ const detail = new Tabs({
     none: () => new Page(),
     sword: () => new Page().add(
         new Link('none').setSize(Size.full()),                       // 点击外面：关闭
-        new Panel().setSize(150, 90).add(new Label('钻石剑 · 详情')),
+        new Link('sword').setSize(150, 90).setLayer(1).add(new Label('钻石剑 · 详情')),
     ),
 }).setLayer(40)
 // 打开它的入口：new Link('sword')
 ```
+
+卡片使用指向自身的链接，接住卡片内的点击；只有外部链接会关闭弹层。地图等需要保留客户端拖动状态的内容应放在这组 `Tabs` 之外。打开与关闭弹层不会提交表单，服务端真正重开表单时才会复位客户端状态。完整用法见仓库的 `examples/legacy_achievements`。
 
 ## 单个开关：Toggle
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Anchor, Image, Item, Label, Next, Page, Panel, Router, Timer, compileNamespace, Button, Close, defineUI, finalize } from '../dist/index.js'
+import { Anchor, Image, Item, Label, Link, Next, Page, Panel, Router, Tabs, Timer, compileNamespace, Button, Close, defineUI, finalize } from '../dist/index.js'
 import { CuiApp } from '../dist/node/index.js'
 
 const shop = () => defineUI({
@@ -73,7 +73,7 @@ test('Button.onClick()：构建时编译为服务端按钮——同一序号的�
     const s = defineUI({
         id: 'cui_ui:btn', methods: { hello() { } },
         page: ({ hello }) => {
-            const b = new Button().onClick(hello).setSize(70, 18).setAnchor(Anchor.TOP_LEFT).setOffset(3, 4)
+            const b = new Button().onClick(hello).setName('greet').setSize(70, 18).setAnchor(Anchor.TOP_LEFT).setOffset(3, 4)
             b.default.add(new Label('点我'))
             b.hover.add(new Label('§e点我'))
             return new Page().setSize(200, 100).add(b)
@@ -82,12 +82,31 @@ test('Button.onClick()：构建时编译为服务端按钮——同一序号的�
     const { root } = s.build()
     const made = root.children.find((c) => c.normal)
     assert.ok(made, '替换为服务端按钮')
+    assert.equal(made.name, 'greet', '编译替换保留显式控件名')
     assert.deepEqual(made.offset.toJSON(), [3, 4])
     const { normal, focused } = made
     assert.deepEqual([normal.index, focused.index, normal.focusPrecedence, focused.focusPrecedence], [0, 0, 10, 100])
     assert.notEqual(normal.default.children[0], focused.default.children[0], '聚焦版放的是副本')
     assert.deepEqual([made.size.toJSON(), normal.button.size.toJSON()].map(String), ['70,18', '70,18'])
     assert.deepEqual(compileNamespace('t', { root }).issues.filter((i) => i.level === 'error'), [])
+})
+
+test('客户端 Link 编译替换保留显式名字与页面组内唯一的开关名', () => {
+    const screen = defineUI({
+        id: 'cui_ui:named_tabs',
+        page: () => new Page().setSize(200,100).add(
+            new Link('details:item').setName('open_item').setSize(20,20).add(new Label('item').setName('icon').setSize(20,10)),
+            new Tabs({none: () => new Page(), item: () => new Page().add(new Link('none').setName('dismiss_item').setSize(20,20))}).setName('details'),
+        ),
+    })
+    const {root,manifest}=screen.build(),nodes=[]
+    const walk=list=>{for(const n of list){nodes.push(n);walk(n.children);for(const slot of Object.values(n.slots??{}))walk(slot)}}
+    walk(finalize(root))
+    for(const name of ['open_item','dismiss_item'])assert.equal(nodes.find(n=>n.name===name)?.children[0].type,'toggle')
+    assert.equal(nodes.find(n=>n.name==='open_item').children[0].children[0].name,'icon','常驻外观保持在开关的输入子树内')
+    const toggles=nodes.filter(n=>n.type==='toggle')
+    assert.equal(new Set(toggles.map(n=>n.name)).size,toggles.length)
+    assert.deepEqual(manifest.buttons,[])
 })
 
 test('配置用界面数组：CuiApp 编译出清单（附翻页路由表）；预览的表单内容：props 默认值、state 初始值、computed 示例值、翻页箭头', () => {
