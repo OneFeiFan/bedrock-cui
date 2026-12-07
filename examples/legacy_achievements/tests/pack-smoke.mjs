@@ -30,6 +30,19 @@ assert.equal(pack.header.version.join('.'), sourcePackage.version, 'Rebuild the 
 const manifest = JSON.parse(code.split('const screens = ')[1].split(';')[0])['cui_ui:legacy_achievements']
 const saveKey = 'legacy:achievements_v1'
 
+test('shipped module dependencies match the reported client and the pinned type definitions', () => {
+  // The actual client rejected 2.11.0 before creating any script context.
+  // Its content log lists 2.10.0 as the highest available stable server API.
+  const targetModules = { '@minecraft/server': '2.10.0', '@minecraft/server-ui': '2.0.0' }
+  const dependencies = Object.fromEntries(pack.dependencies.filter(item => item.module_name).map(item => [item.module_name, item.version]))
+  assert.deepEqual(dependencies, targetModules, 'An unavailable manifest dependency prevents all commands from registering')
+  for (const [name, version] of Object.entries(targetModules)) {
+    assert.equal(sourcePackage.devDependencies[name], version, 'Type-check against the shipped module version')
+    const installed = JSON.parse(fs.readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url), 'utf8'))
+    assert.equal(installed.version, version, 'Reinstall the pinned Script API definitions before checking the pack')
+  }
+})
+
 async function boot({ missing, rejected, throwingGetter, rejectInterval = false, busy = 0 } = {}) {
   const warnings = [], forms = [], messages = [], tasks = new Map(), players = []
   let nextTask = 0, tick = 0

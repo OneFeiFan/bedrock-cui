@@ -15,6 +15,15 @@ const stage = path.join(output, '.build')
 const name = 'LegacyAchievements'
 const examplePackage = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const version = examplePackage.version.split('.').map(Number)
+// Check scripts against exactly the API versions requested by the shipped pack.
+// Installing newer npm types does not make that module available in Minecraft.
+const scriptModules = ['@minecraft/server', '@minecraft/server-ui'].map((module_name) => {
+  const version = examplePackage.devDependencies[module_name]
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('Pin a stable Script API version: ' + module_name)
+  const installed = JSON.parse(fs.readFileSync(path.join(root, 'node_modules', module_name, 'package.json'), 'utf8'))
+  if (installed.version !== version) throw new Error('Run npm ci: installed Script API differs from the pack dependency: ' + module_name)
+  return { module_name, version }
+})
 const frameworkVersion = JSON.parse(fs.readFileSync(fileURLToPath(import.meta.resolve('bedrock-cui/package.json')), 'utf8')).version
 const uuids = {
   behavior: 'a839f925-c4ba-4ab0-94c5-0e63b6e159d5',
@@ -175,8 +184,7 @@ async function build() {
     ],
     dependencies: [
       { uuid: uuids.resource, version },
-      { module_name: '@minecraft/server', version: '2.11.0' },
-      { module_name: '@minecraft/server-ui', version: '2.0.0' },
+      ...scriptModules,
     ],
     metadata: { authors: ['bedrock-cui achievement replica'], generated_with: { 'bedrock-cui': [frameworkVersion] } },
   })
@@ -207,7 +215,9 @@ async function build() {
   write(output, name + '.mcaddon', archive)
   write(output, 'build-report.json', {
     pack: name + '.mcaddon',
-    version, minimumEngine: [1, 26, 0], serverApi: '2.11.0',
+    version, minimumEngine: [1, 26, 0],
+    serverApi: scriptModules.find((module) => module.module_name === '@minecraft/server').version,
+    serverUiApi: scriptModules.find((module) => module.module_name === '@minecraft/server-ui').version,
     frameworkVersion,
     uiFiles: Object.keys(compiled.files),
     screens: Object.fromEntries(Object.entries(compiled.screens).map(([id, manifest]) => [id, {

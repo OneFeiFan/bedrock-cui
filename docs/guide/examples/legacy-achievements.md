@@ -20,7 +20,7 @@ npm run example:achievements:build  # dev/LegacyAchievements.mcaddon
 
 ## 玩法接入
 
-示例使用稳定 `@minecraft/server` 2.11.0，包含玩家独立存档、14 项原条件的事件处理器和其余 20 项的可信玩法事件接口；物品栏打开及反弹火球的原生事件表现仍需实机确认。游戏入口为 `/scriptevent legacy:open`，演示入口为 `/scriptevent legacy:preview`，末尾无需加 `ui`。完整条件与接口见[接入说明](../../../examples/legacy_achievements/scripts/INTEGRATION.md)。这些自定义成就不向微软账号发放平台成就。
+示例使用稳定 `@minecraft/server` 2.10.0、`@minecraft/server-ui` 2.0.0，无需测试版 API。1.1.3 修正了旧包请求客户端不可用的 2.11.0 而无法启动的问题。包含玩家独立存档、14 项原条件的事件处理器和其余 20 项的可信玩法事件接口；物品栏打开及反弹火球的原生事件表现仍需实机确认。游戏入口为 `/scriptevent legacy:open`，演示入口为 `/scriptevent legacy:preview`，末尾无需加 `ui`。完整条件与接口见[接入说明](../../../examples/legacy_achievements/scripts/INTEGRATION.md)。这些自定义成就不向微软账号发放平台成就。
 
 网页拖动与交互、UI 编译、脚本类型与安装包结构已验证。国际版 PC 与安卓游戏内效果尚待实机确认。拖动量属于客户端，服务端按钮方法重开表单时复位；其范围见[拖动状态](../dragging.md#状态范围与预览复位)。
 
