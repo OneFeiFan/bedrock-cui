@@ -41,14 +41,14 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
   if (event.id !== 'legacy:open' && event.id !== 'legacy:preview' && event.id !== 'legacy:criterion') return
   const player = event.sourceEntity
   if (!(player instanceof Player)) {
-    console.warn('[legacy-achievements] Run as a player: /execute as <player> run scriptevent legacy:open ui')
+    console.warn('[legacy-achievements] Run as a player: /execute as <player> run scriptevent legacy:open')
     return
   }
   if (event.id === 'legacy:open') { system.run(() => open(player)); return }
   if (event.id === 'legacy:preview') { system.run(() => open(player, true)); return }
   // /scriptevent itself requires Game Directors command permission. This bridge
   // is for operators/trusted server scripts; it is never called by the UI.
-  const id = event.message.trim()
+  const id = (event.message ?? '').trim()
   const result = recordCriterion(player, id)
   if (!result.ok) player.sendMessage(`§7成就未授予：${id} (${result.reason}${result.parent ? `: ${result.parent}` : ''})`)
 })

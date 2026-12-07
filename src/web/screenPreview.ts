@@ -43,11 +43,15 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
             o.onShow?.()
             return new Promise((resolve) => { pending = resolve })
         },
-        // 关闭当前表单：刷新时也会调用（随即显示新表单），只有界面真正关闭时才写日志
+        // 原生点击已经结束当前表单；刷新和主动关闭才需要平台取消等待。
         close() {
             const r = pending; pending = undefined
             r?.({ canceled: true, cancelationReason: 'UserClosed' })
-            queueMicrotask(() => { if (!rt.isOpen(screen, player)) o.log('界面已关闭') })
+        },
+        // 运行时销毁界面时解除视角锁定，包含点击 Close / this.close() 的路径。
+        // 浏览器没有真实视角，用这个生命周期通知宿主隐藏预览；刷新不会触发。
+        lockCamera(_, locked) {
+            if (!locked) queueMicrotask(() => { if (!rt.isOpen(screen, player)) o.log('界面已关闭') })
         },
         schedule: (fn) => queueMicrotask(fn),
         interval: (fn, ticks) => { const h = setInterval(fn, ticks * 50); return () => clearInterval(h) },

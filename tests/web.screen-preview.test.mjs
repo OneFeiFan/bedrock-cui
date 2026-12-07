@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Button, Close, Label, Page, defineUI, signal } from '../dist/index.js'
+import { runScreenInBrowser } from '../dist/web/index.js'
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+function preview(options = {}) {
+    const screen = defineUI({
+        id: 'cui_ui:preview_lifecycle',
+        state() { return { count: 0 } },
+        computed: { countText() { return String(this.count) } },
+        methods: { change() { this.count++ }, leave() { this.close() } },
+        page: d => new Page().setSize(100, 60).add(
+            new Label(d.countText), new Button().onClick(d.change),
+            new Button().onClick(d.leave), new Close()),
+        ...options,
+    })
+    const { manifest } = screen.build(), logs = [], shows = []
+    let nextShow
+    const form = { title: signal(''), formButtons: signal([]), formButtonIcons: signal([]) }
+    const runner = runScreenInBrowser(screen, {
+        manifest, ...form, log: message => logs.push(message),
+        onShow: () => { shows.push([...form.formButtons.value]); nextShow?.(); nextShow = undefined },
+    })
+    const click = async method => {
+        const action = manifest.buttons.find(button => button.method === method)
+        assert.equal(runner.click(action.index), true)
+        await tick(); await tick()
+    }
+    const closes = () => logs.filter(message => message === '界面已关闭')
+    return { runner, click, closes, shows, nextShow: () => new Promise(resolve => { nextShow = resolve }) }
+}
+
+test('browser screen lifecycle: Close reports closure once and rejects further clicks', async t => {
+    const h = preview()
+    t.after(() => h.runner.stop())
+    await h.click('__close')
+    assert.equal(h.closes().length, 1)
+    assert.equal(h.shows.length, 1)
+    assert.equal(h.runner.click(0), false)
+    h.runner.stop(); await tick()
+    assert.equal(h.closes().length, 1)
+})
+
+test('browser screen lifecycle: this.close() reports closure and runs the user hook', async t => {
+    let closed = 0
+    const h = preview({ onClose() { closed++ } })
+    t.after(() => h.runner.stop())
+    await h.click('leave')
+    assert.equal(h.closes().length, 1)
+    assert.equal(closed, 1)
+    assert.equal(h.shows.length, 1)
+})
+
+test('browser screen lifecycle: button and external refreshes stay open; stop reports closure once', { timeout: 3000 }, async t => {
+    let ctx
+    const h = preview({ onOpen() { ctx = this } })
+    t.after(() => h.runner.stop())
+    await h.click('change')
+    assert.equal(h.shows.length, 2)
+    const refreshed = h.nextShow()
+    ctx.count++; await refreshed
+    assert.equal(h.shows.length, 3)
+    assert.equal(h.closes().length, 0)
+    h.runner.stop(); await tick()
+    assert.equal(h.closes().length, 1)
+    assert.equal(h.runner.click(0), false)
+})

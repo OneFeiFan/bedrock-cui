@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Draggable, Image, Label, Panel, PropRef, Scroll, Toggle } from '../dist/index.js'
+import { Button, Color, Draggable, Image, Label, Panel, PropRef, Scroll, Texture, Toggle } from '../dist/index.js'
 import { CollectionItem } from '../dist/internal.js'
 import { findBox } from '../dist/layout/engine.js'
 import { mountPreview } from '../dist/web/index.js'
@@ -78,6 +78,25 @@ function setup(t, root, options = {}) {
 }
 const rootWith = (...children) => at(new Panel(), 'root', 200, 120).add(...children)
 const drag = (width = 80, height = 60) => at(new Draggable(), 'drag', width, height)
+
+test('web preview: built-in solid texture renders tinted pixels without a caller-supplied asset', (t) => {
+    const solid=at(new Image(Texture.SOLID).setColor(Color.hex('#123456')).setAlpha(0.5),'solid',80,20)
+    const unknown=at(new Image('textures/missing'),'missing',20,20,100,0)
+    const {screen,preview}=setup(t,rootWith(solid,unknown))
+    let rendered=screen.children.find(child=>child.style.backgroundColor)
+    assert.equal(rendered.style.backgroundColor,'rgb(18,52,86)')
+    assert.equal(rendered.style.opacity,'0.5')
+    assert.equal(rendered.dataset.missing,undefined)
+    assert.equal(screen.children.filter(child=>child.dataset.missing==='1').length,1,'ordinary unknown textures retain their diagnostic pattern')
+    solid.setColor(Color.hex('#abcdef'));preview.formText.value='redraw'
+    rendered=screen.children.find(child=>child.style.backgroundColor)
+    assert.equal(rendered.style.backgroundColor,'rgb(171,205,239)')
+})
+
+test('web preview: explicitly supplied solid texture assets still take precedence', (t) => {
+    const {screen}=setup(t,rootWith(at(new Image(Texture.SOLID),'solid',80,20)),{textures:{[Texture.SOLID.path]:{url:'custom-solid.png',size:[2,2]}}})
+    assert.ok(screen.children.some(child=>child.style.backgroundImage?.includes('custom-solid.png')))
+})
 
 test('web drag: logical threshold, scaled deltas, touch capture outside the viewport, and no form action', (t) => {
     let actions = 0

@@ -2,7 +2,7 @@
 
 [examples/legacy_achievements](../../../examples/legacy_achievements/README.md) 将 Java 1.11.2 最后一版旧成就系统移植为基岩版自定义界面。34 项成就保留原始名称、说明、前置关系、图坐标与触发条件。
 
-地图使用 [Draggable](../dragging.md) 处理客户端拖动，外层面板裁剪视口；方向按钮为触屏与手柄提供另一种移动方式。点击图标打开详情。网页与游戏界面由同一份组件树生成。
+地图使用 [Draggable](../dragging.md) 处理客户端拖动，外层面板裁剪视口。窗口最大 512×304，地图左右及下边框各 4 像素，只保留右上角“×”关闭控件。点击图标打开详情，点击空白处收起详情。网页与游戏界面由同一份组件树生成。
 
 ## 开发
 
@@ -20,6 +20,6 @@ npm run example:achievements:build  # dev/LegacyAchievements.mcaddon
 
 ## 玩法接入
 
-示例包含玩家独立存档、5 项自动检测和其余 29 项的可信玩法事件接口。起始项“打开物品栏”也需要接入；完整条件与接口见[接入说明](../../../examples/legacy_achievements/scripts/INTEGRATION.md)。这些自定义成就不向微软账号发放平台成就。
+示例使用稳定 `@minecraft/server` 2.11.0，包含玩家独立存档、14 项原条件的事件处理器和其余 20 项的可信玩法事件接口；物品栏打开及反弹火球的原生事件表现仍需实机确认。游戏入口为 `/scriptevent legacy:open`，演示入口为 `/scriptevent legacy:preview`，末尾无需加 `ui`。完整条件与接口见[接入说明](../../../examples/legacy_achievements/scripts/INTEGRATION.md)。这些自定义成就不向微软账号发放平台成就。
 
 网页拖动与交互、UI 编译、脚本类型与安装包结构已验证。国际版 PC 与安卓游戏内效果尚待实机确认。拖动量属于客户端，服务端按钮方法重开表单时复位；其范围见[拖动状态](../dragging.md#状态范围与预览复位)。

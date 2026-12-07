@@ -4,13 +4,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { Texture } from 'bedrock-cui'
 import { decodePng, encodePng } from 'bedrock-cui/node'
 import { drawText } from 'bedrock-cui/web'
 import { harness } from '../tests/ui-harness.mjs'
 import { assertAssetsPrepared } from './check-assets.mjs'
 assertAssetsPrepared({ fonts: true })
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-const scale=3, width=320*scale, height=270*scale
+const scale=3, width=400*scale, height=300*scale
 const unifont=new Map(gunzipSync(fs.readFileSync(path.join(root,'preview/font/unifont.hex.gz'))).toString('utf8').split('\n').filter(l=>l.includes(':')).map(l=>{const [c,b]=l.trim().split(':');return [parseInt(c,16),b]}))
 const ascii=decodePng(fs.readFileSync(path.join(root,'preview/font/ascii.png')))
 const fonts={unifont,ascii}, cache=new Map()
@@ -34,6 +35,7 @@ class SoftwareCanvas {
   }
 }
 function texture(key) {
+  if(key===Texture.SOLID.path)return {width:1,height:1,data:new Uint8Array([255,255,255,255])}
   if(!cache.has(key))cache.set(key,decodePng(fs.readFileSync(path.join(root,'res',key+'.png'))))
   return cache.get(key)
 }
@@ -65,9 +67,9 @@ function snapshot(boxes,file) {
   fs.writeFileSync(path.join(root,'dev',file),encodePng(width,height,output))
 }
 fs.mkdirSync(path.join(root,'dev'),{recursive:true})
-const h=await harness()
+const h=await harness(undefined,[400,300])
 snapshot(h.boxes(),'preview-map.engine.png')
 await h.click('select','buildWorkBench')
 snapshot(h.boxes(),'preview-details.engine.png')
 h.runner.stop()
-console.log('Rendered two static engine previews, 960×810; no browser or game capture claimed.')
+console.log('Rendered two static engine previews, 1200×900; no browser or game capture claimed.')

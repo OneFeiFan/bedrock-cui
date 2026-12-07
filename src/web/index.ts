@@ -17,6 +17,7 @@ import { GLYPH_HEIGHT, LINE_HEIGHT, boldExtra, charWidth, usesUnifont } from '..
 import { BEDROCK_COLORS, PLAIN, parseRich, type RunStyle } from '../font/rich.js'
 import { drawText, hasGlyph, loadPixelFonts, loadUnifont, type PixelFonts } from './pixelFont.js'
 import { GlyphSheet } from '../core/glyphs.js'
+import { SOLID_TEXTURE } from '../core/values.js'
 
 export { loadPixelFonts, drawText, type PixelFonts } from './pixelFont.js'
 
@@ -282,6 +283,10 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
             const t = textures[b.texture ?? '']
             if (!b.texture && isExpr(n.props.texture)) {
                 d.style.display = 'none'       // 贴图来自绑定且为空（例如按钮没有图标）：游戏中隐藏
+            } else if (!t && b.texture === SOLID_TEXTURE) {
+                // CuiApp emits this built-in white PNG into resource packs.
+                // Standalone browser previews also need it without an asset map.
+                d.style.backgroundColor = rgb(n.props.color)
             } else if (!t) {
                 Object.assign(d.style, { background: 'repeating-linear-gradient(45deg,#f0f 0 4px,#000 4px 8px)', opacity: '0.6' })
                 d.dataset.missing = '1'

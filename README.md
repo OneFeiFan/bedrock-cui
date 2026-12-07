@@ -76,7 +76,7 @@ world.afterEvents.itemUse.subscribe((e) => { if (e.itemStack.typeId === 'minecra
 
 开发入口、资源准备与构建步骤见[示例说明](examples/legacy_achievements/README.md)。已构建的 `LegacyAchievements.mcaddon` 与静态网页预览可从 [Releases](https://github.com/OneFeiFan/bedrock-cui/releases) 下载。
 
-示例保留原始触发条件：5 项自动检测，其余 29 项由可信玩法脚本接入，起始成就也需接入。网页交互与打包已验证；国际版 PC / 安卓游戏内效果尚待实机确认。
+示例保留原始触发条件：14 项原条件的事件处理器，其余 20 项由可信玩法脚本接入；物品栏打开和反弹火球的原生事件表现仍需实机确认。地图使用薄边框与右上角关闭符号。网页交互与打包已验证；国际版 PC / 安卓游戏内效果尚待实机确认。
 
 ## 文档
 

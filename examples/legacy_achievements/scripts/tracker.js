@@ -1,12 +1,15 @@
-import { Player, world } from '@minecraft/server'
+import { Player, system, world } from '@minecraft/server'
 import { ACHIEVEMENTS } from '../data/achievements.mjs'
 import { decodeState, encodeState, earnedIds, earnedText, grantCriterion, recordProgress } from './achievement-state.mjs'
-import { isLegacyMonster, qualifiesForSniper, criterionForDimension, criterionForCompleteUse } from './event-criteria.mjs'
+import { isLegacyMonster, qualifiesForSniper, criterionForDimension, criterionForCompleteUse, criterionForPickup, blockPosition, railDistance, intersectsExpandedBox, isReflectedGhastKill } from './event-criteria.mjs'
 export { AUTOMATIC_CRITERIA } from './event-criteria.mjs'
 
 export const SAVE_PROPERTY = 'legacy:achievements_v1'
 const definitions = new Map(ACHIEVEMENTS.map((entry) => [entry.id, entry]))
 const failedReads = new Set()
+const rides = new Map()
+const pendingPickups = new Map()
+const DROP_OWNER = 'legacy:diamond_thrower'
 let attached = false
 /** @type {(player: import('@minecraft/server').Player, state: ReturnType<typeof decodeState>) => void} */
 let changed = () => {}
@@ -73,6 +76,32 @@ function safeEvent(callback) {
   }
 }
 
+// Do not use a spherical radius: Java expands the wither's bounding box on
+// each axis, and killWither uses a different vertical expansion.
+function awardWitherAudience(entity, criterion, vertical) {
+  const box = entity.getAABB()
+  for (const player of entity.dimension.getPlayers()) {
+    if (intersectsExpandedBox(player.getAABB(), box, 50, vertical)) recordCriterion(player, criterion)
+  }
+}
+
+function sampleRide(player) {
+  const vehicle = player.getComponent('minecraft:riding')?.entityRidingOn
+  if (vehicle?.typeId !== 'minecraft:minecart') { rides.delete(player.id); return }
+  const previous = rides.get(player.id)
+  const position = player.location
+  if (!previous || previous.vehicle !== vehicle.id || previous.dimension !== player.dimension.id) {
+    // A stationary mount does not establish Java's first moving tick.
+    rides.set(player.id, { vehicle: vehicle.id, dimension: player.dimension.id, last: { ...position }, start: null })
+    return
+  }
+  const moved = position.x !== previous.last.x || position.y !== previous.last.y || position.z !== previous.last.z
+  previous.last = { ...position }
+  if (!moved) return
+  if (!previous.start) { previous.start = blockPosition(position); return }
+  if (railDistance(previous.start, position) >= 1000) recordCriterion(player, 'onARail')
+}
+
 /** Register only events which directly establish the historical condition. */
 /** @param {(player: import('@minecraft/server').Player, state: ReturnType<typeof decodeState>) => void} [onChanged] */
 export function attachTracker(onChanged = () => {}) {
@@ -80,7 +109,64 @@ export function attachTracker(onChanged = () => {}) {
   if (attached) return
   attached = true
 
-  world.afterEvents.playerLeave.subscribe(({ playerId }) => failedReads.delete(playerId))
+  world.afterEvents.playerLeave.subscribe(({ playerId }) => {
+    failedReads.delete(playerId)
+    rides.delete(playerId)
+    pendingPickups.delete(playerId)
+  })
+  world.afterEvents.playerSpawn.subscribe(({ player }) => { rides.delete(player.id); pendingPickups.delete(player.id) })
+
+  world.afterEvents.entityContainerOpened.subscribe(safeEvent(({ entity, openSource }) => {
+    // Opening a horse/chest/other player's container is not Taking Inventory.
+    if (entity instanceof Player && openSource.entity?.id === entity.id) recordCriterion(entity, 'openInventory')
+  }))
+
+  world.afterEvents.entityItemDrop.subscribe(safeEvent(({ entity, items }) => {
+    // Death drops are not player throws. Store attribution on the dropped
+    // entity, so unloading a chunk or reloading scripts does not lose it.
+    if (!(entity instanceof Player) || !(entity.getComponent('minecraft:health')?.currentValue > 0)) return
+    for (const item of items) {
+      if (item.getComponent('minecraft:item')?.itemStack.typeId === 'minecraft:diamond') item.setDynamicProperty(DROP_OWNER, entity.id)
+    }
+  }))
+
+  world.beforeEvents.entityItemPickup.subscribe(safeEvent(({ entity, item, cancel }) => {
+    if (!(entity instanceof Player) || cancel) return
+    const stack = item.getComponent('minecraft:item')?.itemStack
+    if (!stack || stack.typeId !== 'minecraft:diamond') return
+    const tick = system.currentTick
+    let batch = pendingPickups.get(entity.id)
+    if (!batch || batch.tick !== tick) { batch = { tick, items: [] }; pendingPickups.set(entity.id, batch) }
+    batch.items.push({ id: item.id, owner: item.getDynamicProperty(DROP_OWNER), amount: stack.amount })
+  }))
+
+  world.afterEvents.entityItemPickup.subscribe(safeEvent(({ entity, items }) => {
+    if (!(entity instanceof Player)) return
+    // These are confirmed native pickups, never inventory differences.
+    for (const item of items) {
+      const id = criterionForPickup(item.typeId)
+      if (id && item.amount > 0) recordCriterion(entity, id)
+    }
+    if (!items.some(item => item.typeId === 'minecraft:diamond' && item.amount > 0)) return
+    const batch = pendingPickups.get(entity.id)
+    // The after event exposes stacks rather than dropped entity IDs. Award a
+    // thrower only for an unambiguous before/after transaction in this tick.
+    // Keep all candidates until the tick ends: an earlier cancelled pickup
+    // must not be confused with a later pickup of somebody else's diamond.
+    if (!batch || batch.tick !== system.currentTick || batch.items.length !== 1) return
+    const candidate = batch.items[0]
+    const amount = items.filter(item => item.typeId === 'minecraft:diamond').reduce((n, item) => n + item.amount, 0)
+    if (amount <= 0 || amount > candidate.amount || typeof candidate.owner !== 'string' || candidate.owner === entity.id) return
+    const thrower = world.getAllPlayers().find(player => player.id === candidate.owner)
+    if (thrower) recordCriterion(thrower, 'diamondsToYou')
+  }))
+
+  // The original minecart condition is evaluated each moving tick. A single
+  // per-player sample avoids scanning all entities/blocks in the world.
+  system.runInterval(() => {
+    for (const player of world.getAllPlayers()) safeEvent(sampleRide)(player)
+    for (const [id, batch] of pendingPickups) if (batch.tick < system.currentTick) pendingPickups.delete(id)
+  }, 1)
 
   world.afterEvents.itemCompleteUse.subscribe(safeEvent(({ source, itemStack }) => {
     const id = criterionForCompleteUse(itemStack.typeId)
@@ -88,6 +174,7 @@ export function attachTracker(onChanged = () => {}) {
   }))
 
   world.afterEvents.playerDimensionChange.subscribe(safeEvent(({ player, toDimension }) => {
+    rides.delete(player.id)
     const id = criterionForDimension(toDimension.id)
     if (id) recordCriterion(player, id)
     // End -> Overworld also happens via commands. It does not prove the old
@@ -95,10 +182,15 @@ export function attachTracker(onChanged = () => {}) {
   }))
 
   world.afterEvents.entityDie.subscribe(safeEvent(({ deadEntity, damageSource }) => {
+    if (deadEntity instanceof Player) { rides.delete(deadEntity.id); pendingPickups.delete(deadEntity.id) }
+    // The old wither death award includes nearby spectators, regardless of
+    // killer or damage source. It must run before the player-killer guard.
+    if (deadEntity.typeId === 'minecraft:wither') awardWitherAudience(deadEntity, 'killWither', 100)
     const player = damageSource.damagingEntity
     if (!(player instanceof Player)) return
     // The native damage-source object preserves the killer for indirect damage.
     if (isLegacyMonster(deadEntity.typeId)) recordCriterion(player, 'killEnemy')
+    if (isReflectedGhastKill(deadEntity.typeId, damageSource.damagingProjectile?.typeId, damageSource.cause)) recordCriterion(player, 'ghast')
     if (damageSource.damagingProjectile?.typeId !== 'minecraft:arrow') return
     // Legacy sniper checks horizontal separation at the moment of the kill.
     const a = deadEntity.location

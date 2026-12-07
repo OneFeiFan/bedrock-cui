@@ -21,20 +21,17 @@ test('all 34 official nodes, icons and dependencies compile without diagnostics'
   const graph=JSON.parse(fs.readFileSync(path.join(root,'data/legacy-graph.1.11.2.json')))
   for(const a of ACHIEVEMENTS){const official=graph.find(g=>g.id===a.id);for(const key of ['x','y','parent','special'])assert.equal(a[key],official[key]);assert.ok(fs.existsSync(path.join(root,'res',a.icon+'.png')))}
 })
-test('browser runtime opens details, pans by exactly 24 pixels and keeps graph clipped',async()=>{
+test('browser runtime opens accurate details and keeps the enlarged graph clipped',async()=>{
   const h=await harness()
   try {
     assert.equal(h.read('countText'),'8 / 34')
-    const before=h.boxes().find(b=>b.node.path.endsWith('/map_x/value')).rect.x
-    await h.click('pan',-24,0)
-    const after=h.boxes().find(b=>b.node.path.endsWith('/map_x/value')).rect.x
-    assert.equal(before-after,24)
     const map=h.boxes().find(b=>b.node.name==='map_viewport')
-    assert.deepEqual([map.rect.w,map.rect.h],[224,155])
+    assert.deepEqual([map.rect.w,map.rect.h],[296,230])
     const icon=h.boxes().find(b=>b.texture?.endsWith('/icons/openInventory'))
     assert.deepEqual(icon.clip,map.rect)
     await h.click('select','buildHoe')
     assert.ok(h.read('detailTitle').includes('耕种'))
+    assert.equal(h.read('detailDescription'),'合成一把锄。')
     assert.ok(h.boxes().some(b=>b.node.path.endsWith('/details/value')))
     await h.click('dismiss')
     assert.ok(!h.boxes().some(b=>b.node.path.endsWith('/details/value')))
@@ -59,21 +56,21 @@ test('achievement canvas uses native two-axis dragging while keeping the viewpor
       assert.deepEqual(b.clip,viewport.rect)
       assert.equal(b.scope.collection.index,a.scope.collection.index,'dragging preserves node click actions')
     }
-    assert.equal(h.read('panX'),'8','local dragging does not pretend to update server coordinates')
-    assert.equal(h.read('panY'),'72')
+    assert.equal(h.read('panX'),undefined,'map movement stays in the native drag container')
   }finally{h.runner.stop()}
 })
-test('demo awards require parents, update icons/count and reset deterministically',async()=>{
+test('demo mode is labelled and has no manual award or navigation buttons',async()=>{
   const h=await harness()
   try{
-    await h.click('select','theEnd2');await h.click('demoGrant')
-    assert.equal(h.read('countText'),'8 / 34','cannot skip prerequisite')
-    await h.click('select','buildHoe');await h.click('demoGrant')
-    assert.equal(h.read('countText'),'9 / 34')
-    assert.equal(h.read('statuses')[6],'done')
-    await h.click('demoGrant');assert.equal(h.read('countText'),'9 / 34','idempotent award')
-    await h.click('demoReset');assert.equal(h.read('countText'),'8 / 34')
-    assert.equal(h.read('statuses')[6],'available')
+    assert.equal(h.read('headerTitle'),'成就 · 演示')
+    const before=h.read('statuses')
+    await h.click('select','buildHoe');await h.click('dismiss')
+    assert.equal(h.read('countText'),'8 / 34')
+    assert.deepEqual(h.read('statuses'),before)
+    const methods=h.built.manifest.buttons.map(b=>b.method).filter(Boolean)
+    assert.deepEqual([...new Set(methods)].sort(),['__close','dismiss','select'])
+    const named=h.boxes().filter(b=>b.node.type==='button'&&!b.clip)
+    assert.equal(named.length,1,'the only visible window control is close')
   }finally{h.runner.stop()}
 })
 test('narrow 320x240 game view contains window and buttons',async()=>{
@@ -83,7 +80,7 @@ test('narrow 320x240 game view contains window and buttons',async()=>{
     for(const b of h.boxes().filter(b=>b.node.type==='button'&&!b.clip)){assert.ok(b.rect.x>=0&&b.rect.x+b.rect.w<=320,b.node.path);assert.ok(b.rect.y>=0&&b.rect.y+b.rect.h<=240,b.node.path)}
   }finally{h.runner.stop()}
 })
-test('game mode uses supplied progress and hides or rejects all demo award actions',async()=>{
+test('game mode uses supplied progress without exposing manual award actions',async()=>{
   const game=defineUI({...screen.options,props:{
     ...screen.options.props,
     demo:{type:Boolean,default:false},
@@ -92,21 +89,17 @@ test('game mode uses supplied progress and hides or rejects all demo award actio
   const h=await harness(game,[320,240])
   try{
     assert.equal(h.read('countText'),'1 / 34','sample browser save must not leak into game progress')
-    assert.equal(h.read('demo'),false)
-    const demoActions=new Set(h.built.manifest.buttons.filter(b=>b.method==='demoGrant'||b.method==='demoReset').map(b=>b.index))
-    assert.ok(!h.boxes().some(b=>b.node.type==='button'&&demoActions.has(b.scope.collection?.index)),'demo controls must be absent from the game hit targets')
+    assert.equal(h.read('headerTitle'),'成就')
+    assert.ok(!h.built.manifest.buttons.some(b=>b.method?.startsWith('demo')))
     await h.click('select','mineWood')
     const before=h.read('statuses')
-    // A stale or forged form selection must not grant an award in game mode.
-    await h.click('demoGrant')
-    assert.deepEqual(h.read('statuses'),before)
+    await h.click('dismiss')
     assert.equal(h.read('countText'),'1 / 34')
-    await h.click('demoReset')
     assert.deepEqual(h.read('statuses'),before)
     assert.ok(h.read('detailTitle').includes('木头'))
   }finally{h.runner.stop()}
 })
-test('detail backdrop intercepts map clicks while card navigation remains interactive',async()=>{
+test('detail backdrop intercepts map clicks and dismisses details',async()=>{
   const h=await harness()
   try{
     const actionAt=(x,y)=>{
@@ -122,15 +115,23 @@ test('detail backdrop intercepts map clicks while card navigation remains intera
     assert.equal(h.read('detailsOpen'),true)
     const backdrop=actionAt(x,y)
     assert.equal(backdrop.method,'dismiss','clicking through the card must not select the underlying node')
-    const next=h.built.manifest.buttons.find(b=>b.method==='step'&&b.args[0]===1)
-    const nextButton=h.boxes().find(b=>b.node.type==='button'&&b.scope.collection?.index===next.index)
-    assert.equal(actionAt(nextButton.rect.x+nextButton.rect.w/2,nextButton.rect.y+nextButton.rect.h/2).index,next.index,'navigation must remain above the backdrop')
-    assert.equal(h.runner.click(next.index),true)
-    await tick();await tick()
-    assert.ok(h.read('detailTitle').includes('面包'))
-    assert.equal(h.read('detailsOpen'),true)
     assert.equal(h.runner.click(backdrop.index),true)
     await tick();await tick()
     assert.equal(h.read('detailsOpen'),false)
+  }finally{h.runner.stop()}
+})
+
+test('large view expands the map with four pixel margins and a top right close symbol',async()=>{
+  const h=await harness(screen,[640,360])
+  try {
+    const boxes=h.boxes(),window=boxes.find(b=>b.node.name==='legacy_achievements'),map=boxes.find(b=>b.node.name==='map_viewport')
+    assert.deepEqual([window.rect.w,window.rect.h],[512,304])
+    assert.deepEqual([map.rect.w,map.rect.h],[504,280])
+    assert.equal(map.rect.x-window.rect.x,4)
+    assert.equal(window.rect.y+window.rect.h-map.rect.y-map.rect.h,4)
+    const close=boxes.find(b=>b.node.type==='button'&&!b.clip)
+    assert.deepEqual([close.rect.w,close.rect.h],[14,14])
+    assert.equal(window.rect.x+window.rect.w-close.rect.x-close.rect.w,4)
+    assert.equal(close.rect.y-window.rect.y,3)
   }finally{h.runner.stop()}
 })

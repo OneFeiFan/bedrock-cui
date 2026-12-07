@@ -12,7 +12,7 @@ function start() {
   runner?.stop();preview?.dispose();app.innerHTML='';app.style.display='block';closed.style.display='none'
   const built=screen.build();manifest=built.manifest
   form={title:signal(''),formButtons:signal([]),formButtonIcons:signal([])}
-  preview=mountPreview(app,{root:built.root,viewport:[320,270],scale:Number(document.getElementById('scale').value),textures,fonts:{unifont,ascii},...form,onFormButton:i=>runner.click(i)})
+  preview=mountPreview(app,{root:built.root,viewport:[400,300],scale:Number(document.getElementById('scale').value),textures,fonts:{unifont,ascii},...form,onFormButton:i=>runner.click(i)})
   runner=runScreenInBrowser(screen,{manifest,paging:screen.paging(),...form,
     log(message){if(session!==generation)return;logs.push(message);if(message==='界面已关闭'){app.style.display='none';closed.style.display='block';status.textContent='界面已关闭'}},
     onShow(){if(session!==generation)return;preview.resetDrags();preview.restartAnimations();status.textContent='拖动地图空白处浏览 · 点击成就查看详情'},

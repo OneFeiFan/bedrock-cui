@@ -167,21 +167,21 @@ async function build() {
   const description = 'Java 1.11.2 旧版成就图 · bedrock-cui 基岩版复刻'
   write(bp, 'manifest.json', {
     format_version: 2,
-    header: { name: '旧日成就 · 行为包', description, uuid: uuids.behavior, version, min_engine_version: [1, 21, 90] },
+    header: { name: '旧日成就 · 行为包', description, uuid: uuids.behavior, version, min_engine_version: [1, 26, 0] },
     modules: [
       { type: 'data', uuid: uuids.behaviorData, version },
       { type: 'script', language: 'javascript', entry: 'scripts/index.js', uuid: uuids.behaviorScript, version },
     ],
     dependencies: [
       { uuid: uuids.resource, version },
-      { module_name: '@minecraft/server', version: '2.0.0' },
+      { module_name: '@minecraft/server', version: '2.11.0' },
       { module_name: '@minecraft/server-ui', version: '2.0.0' },
     ],
     metadata: { authors: ['bedrock-cui achievement replica'], generated_with: { 'bedrock-cui': [frameworkVersion] } },
   })
   write(rp, 'manifest.json', {
     format_version: 2,
-    header: { name: '旧日成就 · 资源包', description, uuid: uuids.resource, version, min_engine_version: [1, 21, 90] },
+    header: { name: '旧日成就 · 资源包', description, uuid: uuids.resource, version, min_engine_version: [1, 26, 0] },
     modules: [{ type: 'resources', uuid: uuids.resourceModule, version }],
     dependencies: [{ uuid: uuids.behavior, version }],
     metadata: { authors: ['bedrock-cui achievement replica'], generated_with: { 'bedrock-cui': [frameworkVersion] } },
@@ -206,7 +206,7 @@ async function build() {
   write(output, name + '.mcaddon', archive)
   write(output, 'build-report.json', {
     pack: name + '.mcaddon',
-    version, minimumEngine: [1, 21, 90],
+    version, minimumEngine: [1, 26, 0], serverApi: '2.11.0',
     frameworkVersion,
     uiFiles: Object.keys(compiled.files),
     screens: Object.fromEntries(Object.entries(compiled.screens).map(([id, manifest]) => [id, {
