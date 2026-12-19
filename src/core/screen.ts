@@ -114,6 +114,8 @@ export interface ScreenOptions {
     id: string
     /** 行为包脚本传给界面的数据：{ 名字: { type, default } } */
     props?: Record<string, PropSpec>
+    /** 跨端动作名。国际版转发给 screen.on，网易客户端交给 OnAction。 */
+    actions?: readonly string[]
     /** 初始状态（游戏中运行，每个玩家一份） */
     state?(): Record<string, unknown>
     /** 由状态计算的值 */
@@ -210,6 +212,15 @@ const hook = (): ScreenRuntimeHook => {
 /** 一个界面 */
 export class Screen {
     constructor(readonly options: ScreenOptions) {
+        if (options.actions?.length) {
+            const methods = {...options.methods}
+            for (const name of options.actions) {
+                if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name in methods || name === 'close' ||
+                    Object.hasOwn(options.props ?? {}, name)) throw new Error('无效、重复或冲突的动作名称 ' + name)
+                methods[name] = function (...args: unknown[]) { this.emit(name, ...args) }
+            }
+            this.options = {...options, methods}
+        }
         if (!options.id?.startsWith('cui_ui:')) throw new Error(`界面 id 必须以 cui_ui: 开头（收到 ${JSON.stringify(options.id)}）`)
         if (typeof options.page !== 'function') throw new Error(`${options.id}：缺少 page（根页面函数，例如 page: (data) => new Page()）`)
     }

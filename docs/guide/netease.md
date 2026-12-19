@@ -4,6 +4,8 @@
 
 这个入口还没有发布到 npm。在源码目录安装锁定依赖并执行 `npm run build`。可以把下面的代码保存为源码仓库里的 `examples/materials.mjs`，再运行 `node examples/materials.mjs`。在其他项目中使用时，让项目依赖这份本地构建。
 
+两个版本共用一个页面时，直接传入 [defineUI 的结果](#和国际版共用页面)。只有网易端需要原生集合时，可以用下面的独立画布入口。
+
 ## 编写画布
 
 `compileNeteaseScreen` 的第一个参数是独立的 UI 命名空间。第二个参数是创建控件树的函数。布局、文字样式和表达式沿用 CUI 的写法。
@@ -98,6 +100,39 @@ def show():
 
 ## 和国际版共用页面
 
-两端可以共用接收文字、按钮和数据表达式的布局函数。国际版用 `defineUI` 和 `new Button().onClick(method)`，网易端把 `field` 和 `button` 的结果传给同一个布局。国际版的服务端表单、方法和路由依赖脚本运行时，网易端不会把它们翻译成 Python。独立画布检测到表单按钮或表单数据源时会在 `issues` 中指出位置。
+在 `props` 中声明数据，在 `actions` 中列出页面可以发出的动作。同一个 `page` 函数负责布局、取值和按钮参数。下面的例子用两格显示物品数量。点第二格时，两端都收到 `pick` 和索引 `1`。
 
-网易 Mod PC 已通过独立画布、字符串、集合索引、布尔可见性、按钮刷新和关闭的实机验证。返回键映射仅做了生成结果检查。真实库存交互、移动设备和多人同步需在各自的模组里验收。
+```js
+import { Button, Image, Item, Label, Page, defineUI } from 'bedrock-cui'
+import { CuiApp } from 'bedrock-cui/node'
+import { compileNeteaseScreen } from 'bedrock-cui/netease'
+
+const materials = defineUI({
+    id: 'cui_ui:materials',
+    props: { cells: { type: Array, of: Item, max: 2 } },
+    actions: ['pick'],
+    page: ({ cells, pick }) => new Page().setSize(100, 60).add(
+        ...cells.map((cell, i) =>
+            new Button().setSize(36, 36).setOffset(i * 40 - 20, 0).onClick(pick, i).add(
+                new Image(cell.icon).setVisible(cell.present).setSize(16, 16),
+                new Label(cell).setOffset(10, 10).setSize(12, 10),
+            )),
+    ),
+})
+const international = new CuiApp('lab').addScreen(materials).compile()
+const netease = compileNeteaseScreen(materials)
+```
+
+两个编译入口只在构建时使用。国际版按[脚本运行时](./runtime.md)接入表单。将页面定义单独导出，行为包用 `materials.on('pick', (player, index) => …)` 接收动作。调用 `materials.open(player, {cells})` 打开界面，数据变化后再次调用即可刷新。
+
+网易端按上文写入 `netease.json` 和 `netease.python` 并注册画布。客户端收到快照后调用 `self.SetCuiData({'cells': cells})`。在 `OnAction(self, name, args)` 里检查 `name == 'pick'`，用 `args[0]` 取得槽号。两端都由服务端复查玩家、目标库存和槽号，再把更新后的快照发回界面。
+
+| 共用数据 | 写法 |
+|---|---|
+| 文字、数字 | `new Label(title)` 显示文字。数值比较用 `selected.number.eq(i)` |
+| 可见性 | `enabled.present` 控制显示。零是有效数字，空字符串、假和空值表示缺失 |
+| 物品 | `{text: '3', icon: 'textures/items/apple'}`。用 `cell.icon` 取图标 |
+| 列表 | 指定 `max`。数组用空值保留空位，索引从 0 开始。一个国际版控件只能绑定一个数据槽，第二个值交给外层控件 |
+| 动作 | `onClick(pick, i)` 的附加参数在构建时确定，必须能写成 JSON。关闭用 `new Close()` |
+
+共用页面支持 `String`、`Number`、`Boolean`、`Item` 和定长上限的 `Array`。网易编译器会拒绝需要执行 JavaScript 的 `state`、`computed`、`methods`、生命周期及路由。需要这些能力时，把状态和动作处理留在各端的运行时代码中。原来的 `compileNeteaseScreen(namespace, build)` 继续支持网易原生网格与字段绑定。

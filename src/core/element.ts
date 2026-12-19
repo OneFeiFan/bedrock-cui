@@ -13,7 +13,7 @@
  * 编译与预览前，`finalize()` 把对象树拍成快照（RNode）：给没写名字的元素分配确定的名字（类型 + 同级序号），
  * 并让需要「全部建完再算」的元素（如 Pages 的页面显示条件）在这时收尾。
  */
-import { _registerFormButtonFactory, PropRef, isExpr, propIndices, type Expr } from './expr.js'
+import { _registerFormButtonFactory, DataRef, isExpr, propIndices, type Expr } from './expr.js'
 import type { Anim } from './anim.js'
 import type { Anchor, DragDirection, Dyn, Intrinsic, RGB, RNode, Size } from './node.js'
 import { Align, Anchor as AnchorValue, Color, Insets, Justify, Length, Size as SizeValue, Texture, TextStyle, Vec2, type LengthLike, type TextAlign } from './values.js'
@@ -155,7 +155,7 @@ export abstract class Element {
     set layer(v: number | undefined) { this.props.layer = v }
     /** 是否显示：布尔或表达式（表达式 → 绑定） */
     get visible(): boolean | Expr | undefined { return this.props.visible }
-    set visible(v: boolean | Expr | undefined) { this.props.visible = v instanceof PropRef ? v.present : v }     // prop：有值时显示
+    set visible(v: boolean | Expr | undefined) { this.props.visible = v instanceof DataRef ? v.present : v }     // prop：有值时显示
     /** 透明度 0–1 */
     get alpha(): number | undefined { return this.props.alpha }
     set alpha(v: number | undefined) { this.props.alpha = v }
@@ -385,7 +385,7 @@ export class Image extends Element {
     }
     /** 贴图（Texture、路径或表达式） */
     get texture(): Texture | Expr { const t = this.props.texture; return isExpr(t) ? t : Texture.from(t) }
-    set texture(v: Texture | string | Expr) { this.props.texture = v instanceof PropRef ? v.icon : isExpr(v) ? v : Texture.from(v).path }     // prop：取它的图标
+    set texture(v: Texture | string | Expr) { this.props.texture = v instanceof DataRef ? v.icon : isExpr(v) ? v : Texture.from(v).path }     // prop：取它的图标
     setTexture(v: Texture | string | Expr): this { this.texture = v; return this }
     /** 保持宽高比（JSON UI 缺省 true；拉伸纯色贴图要关掉） */
     get keepRatio(): boolean | undefined { return this.props.keepRatio }

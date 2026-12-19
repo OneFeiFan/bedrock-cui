@@ -1,6 +1,8 @@
 /**
  * 编译网易独立界面。此入口不加载国际版表单运行时。
  */
+import { sharedPage } from './shared.js'
+import { Screen } from '../core/screen.js'
 import { Button, Grid, Panel, type Element } from '../core/element.js'
 import { type Expr } from '../core/expr.js'
 import { compileNamespace, type CompileResult } from '../mc/compile.js'
@@ -28,14 +30,19 @@ export interface NeteaseScreen extends CompileResult {
 }
 
 /** 为网易 PushScreen 编译独立画布、网格模板和 ModSDK 绑定。 */
-export function compileNeteaseScreen(namespace: string, build: (ui: NeteaseBindings) => Element,
+export function compileNeteaseScreen(screen: Screen, options?: LintOptions): NeteaseScreen
+export function compileNeteaseScreen(namespace: string, build: (ui: NeteaseBindings) => Element, options?: LintOptions): NeteaseScreen
+export function compileNeteaseScreen(input: string | Screen, build?: LintOptions | ((ui: NeteaseBindings) => Element),
     options: LintOptions = {}): NeteaseScreen {
+    const namespace = typeof input === 'string' ? input : input.id.slice('cui_ui:'.length)
     checkName(namespace)
+    if (typeof build === 'object') options = build
     const bindings = new ViewBindings(namespace)
     const roots: Record<string, Element> = {}
     const collectionRoots: Record<string, string> = {}
     const close = bindings.action('close')
-    const view = build({
+    if (typeof input === 'string' && typeof build !== 'function') throw new Error('缺少画布构建函数')
+    const view = input instanceof Screen ? sharedPage(input, bindings) : (build as (ui: NeteaseBindings) => Element)({
         field: bindings.fields(),
         button: name => new Button().setPressedName(bindings.action(name)),
         grid(name, columns, rows, item) {

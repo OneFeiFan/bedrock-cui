@@ -635,3 +635,26 @@ test('静态检查 tabs-step：选项卡中的 Prev / Next 给出警告（客户
     const router = lintOf(() => new Page().setSize(200, 80).add(new Router({ a: () => new Page().add(new Next().setSize(20, 10)), b: () => new Page() })))
     assert.equal(router.length, 0)
 })
+
+test('跨端动作经国际版表单回到同一玩家，重新打开后使用新快照', async () => {
+    const { screen, platform, click, m } = setup({
+        id: 'cui_ui:materials',
+        props: {cells: {type:Array, of:Item, max:2}},
+        actions: ['pick'],
+        page: ({ cells, pick }) => new Page().add(...cells.map((cell,i) =>
+            new Button().onClick(pick,i).setOffset(i*24,0).setSize(20,20).add(new Label(cell).setSize(16,10)))),
+    })
+    const calls = []
+    screen.on('pick', (player,i) => {
+        calls.push([player.id, i])
+        screen.open(player, {cells:[{text:'3',icon:'textures/items/apple'},null]})
+    })
+    screen.open(P, {cells:[null,{text:'3',icon:'textures/items/apple'}]})
+    await click('pick',1)
+    assert.deepEqual(calls,[[P.id,1]])
+    const [first, second] = m.data[0].slots
+    const updated = platform.shown.at(-1).form.buttons
+    assert.equal(updated[first.index].text, first.tag+'3')
+    assert.ok(!updated[second.index].text.includes(second.tag))
+    screen.close(P)
+})
