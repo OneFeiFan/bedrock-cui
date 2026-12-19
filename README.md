@@ -20,6 +20,8 @@
 
 网易中国版开发者可以从源码构建 [网易 ModSDK 界面](docs/guide/netease.md)。独立入口 `bedrock-cui/netease` 可生成 JSON UI 和客户端绑定，尚未发布到 npm。
 
+[原生方块容器](docs/guide/container.md) 支持用同一份槽位布局生成国际版和网易版界面。可从源码运行[十五槽示例](examples/native_container/page.mjs)。
+
 ## 快速开始
 
 需要 Node.js 22.12 或更高版本。
