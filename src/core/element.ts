@@ -500,10 +500,30 @@ export class Raw extends Element {
 export const statePanel = () => new Panel().setSize(SizeValue.full())
 
 /** @internal onClick() 的参数写进清单（JSON）：只允许文字、有限的数字、布尔值、null、数组与普通对象（函数等会被 JSON 悄悄变成 null） */
-export function isJsonable(v: unknown): boolean {
-    return v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))
-        || (Array.isArray(v) && v.every(isJsonable))
-        || (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(isJsonable))
+export function isJsonable(value: unknown): boolean {
+    // 只检查当前递归路径。同一对象可以在不同参数或兄弟节点中复用。
+    const active = new Set<object>()
+    function visit(v: unknown): boolean {
+        if (v === null || typeof v !== 'object') {
+            return v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
+        }
+        if (active.has(v)) return false
+        if (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype) return false
+        active.add(v)
+        const ok = Array.isArray(v) ? v.every(visit) : Object.values(v).every(visit)
+        active.delete(v)
+        return ok
+    }
+    return visit(value)
+}
+
+/** @internal 两种表单按钮共用同一份清单格式。 */
+export function clickBinding(method: { readonly __method: string }, args: unknown[]) {
+    if (!method || typeof method.__method !== 'string' || !method.__method) {
+        throw new Error('onClick() 的第一个参数应是从页面函数的参数中解构得到的方法，例如 ({ buy }) => … 中的 buy')
+    }
+    if (!isJsonable(args)) throw new Error('onClick() 的参数须能写成 JSON（文字、有限数字、布尔值、null、数组、普通对象，不能有循环引用）')
+    return { method: method.__method, args }
 }
 
 /** 按钮：default / hover / pressed 三个状态面板，加上始终显示的子元素 */
@@ -533,9 +553,7 @@ export class Button extends Element {
      * 方法从页面函数的参数中解构得到；不绑定方法的按钮只是界面内部的按钮
      */
     onClick(method: { readonly __method: string }, ...args: unknown[]): this {
-        if (!method || typeof method.__method !== 'string') throw new Error('onClick() 的第一个参数应是从页面函数的参数中解构得到的方法，例如 ({ buy }) => … 中的 buy')
-        if (!args.every(isJsonable)) throw new Error('onClick() 的参数须能写成 JSON（文字、数字、布尔值、null、数组、普通对象）')
-        this.binding = { method: method.__method, args }
+        this.binding = clickBinding(method, args)
         return this
     }
     /** 仅预览：点击回调 */
@@ -700,11 +718,11 @@ const PREFIX: Record<Intrinsic, string> = {
     panel: 'panel', stack: 'stack', grid: 'grid', image: 'image', label: 'label', button: 'button', toggle: 'toggle', collection_item: 'item', raw: 'raw', scroll: 'scroll', draggable: 'draggable',
 }
 
-function snapshot(list: Element[], parentPath: string): RNode[] {
+function snapshot(list: Element[], parentPath: string, rootName?: string): RNode[] {
     const used = new Map<string, number>()
     return list.map((el) => {
         const prefix = PREFIX[el.type]
-        let name = el.name
+        let name = rootName ?? el.name
         if (name === undefined) { name = `${prefix}${used.get(prefix) ?? 0}`; used.set(prefix, (used.get(prefix) ?? 0) + 1) }
         const path = parentPath ? `${parentPath}/${name}` : name
         const { padding, ...props } = el.props
@@ -773,6 +791,12 @@ function hasSetter(obj: object, key: string): boolean {
 
 /** @internal 给自己展开子树的组件（Text）用 */
 export const _snapshot = (list: Element[], parentPath: string): RNode[] => snapshot(list, parentPath)
+
+/** @internal 顶层名称只作用于快照，不改调用者的对象。 */
+export function snapshotRoot(el: Element, name: string): RNode {
+    el._beforeFinalize()
+    return snapshot([el], '', name)[0]
+}
 
 /** 对象树 → 快照（编译与预览用）。根可以是一个元素或元素数组 */
 export function finalize(root: Element | Element[], parentPath = ''): RNode[] {

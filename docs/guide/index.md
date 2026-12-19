@@ -43,6 +43,7 @@
 - [静态检查](lint.md)
 - [构建与打包](packaging.md)
 - [在 sapdon 中使用](sapdon.md)
+- [网易 ModSDK 界面](netease.md)
 
 ### 进阶
 

@@ -11,7 +11,7 @@
 import { SOLID_TEXTURE } from '../core/values.js'
 import { compileExpr, evalExpr, hasRefs, isExpr, type Expr } from '../core/expr.js'
 import type { Anim } from '../core/anim.js'
-import { finalize, type Element } from '../core/element.js'
+import { snapshotRoot, type Element } from '../core/element.js'
 import type { RNode } from '../core/node.js'
 import { lint, lintLayout, type LintIssue, type LintOptions } from './lint.js'
 import { SCROLLBAR } from '../layout/engine.js'
@@ -149,6 +149,7 @@ class Compiler {
             for (const col of c.collections) {
                 if (inCollection?.startsWith(THROUGH_TOGGLE)) this.issues.push({ rule: 'collection-through-toggle', level: 'error', path: n.path, message: `开关里读不到外层集合项的 ${col.name}（真机：common.toggle 自带空集合名的 collection_details 绑定）。开关内部读取开关之外的表单按钮数据（使用 props 时由 bedrock-cui 在控件处读取，不会出现）` })
                 else if (!inCollection) this.issues.push({ rule: 'collection-ref-outside', level: 'error', path: n.path, message: `${col.name} 只能在 ${col.collection} 的集合项（FormButton）里使用` })
+                else if (inCollection !== col.collection) this.issues.push({ rule: 'collection-mismatch', level: 'error', path: n.path, message: col.name + ' 与当前集合 ' + inCollection + ' 不匹配' })
                 const k2 = `${col.collection}|${col.name}`
                 if (!declaredCollections.has(k2)) {
                     if (!declaredCollections.size) bindings.push({ binding_type: 'collection_details', binding_collection_name: col.collection })
@@ -326,17 +327,16 @@ export interface CompileResult {
 /**
  * 编译一个命名空间：`roots` 的每个键是一个顶层元素（可被 `@命名空间.键` 引用）。
  */
-export function compileNamespace(namespace: string, roots: Record<string, Element>, options: LintOptions = {}): CompileResult {
+export function compileNamespace(namespace: string, roots: Record<string, Element>, options: LintOptions & { collectionRoots?: Record<string, string> } = {}): CompileResult {
     const c = new Compiler(namespace)
     const json: Json = { namespace }
     const all: RNode[] = []
     for (const [name, el] of Object.entries(roots)) {
         c.always = options.alwaysRoots ? options.alwaysRoots.includes(name) : true
-        const saved = el.name
-        el.name = name
-        const [n] = finalize(el)
-        el.name = saved
-        Object.assign(json, c.control(n, undefined))
+        const n = snapshotRoot(el, name)
+        // 独立的 grid_item_template 与内嵌集合项共享同一套绑定检查。
+        const group = options.collectionRoots?.[name]
+        Object.assign(json, c.control(n, group))
         all.push(n)
     }
     Object.assign(json, c.hoisted)

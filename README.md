@@ -18,6 +18,8 @@
 - **客户端拖动**：`Draggable` 编译为原生拖动容器，浏览器预览支持鼠标与触屏操作。
 - **与 sapdon 配合**：新建或接入 [sapdon](https://github.com/Meteage/sapdon) 项目，清单、UUID 与打包由 sapdon 负责。
 
+网易中国版开发者可以从源码构建 [网易 ModSDK 界面](docs/guide/netease.md)。独立入口 `bedrock-cui/netease` 可生成 JSON UI 和客户端绑定，尚未发布到 npm。
+
 ## 快速开始
 
 需要 Node.js 22.12 或更高版本。

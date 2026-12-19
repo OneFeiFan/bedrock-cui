@@ -30,6 +30,7 @@
     "./jsx-runtime": "./dist/core/jsx-runtime.js",
     "./web": "./dist/web/index.js",
     "./node": "./dist/node/index.js",
+    "./netease": "./dist/netease/index.js",
     "./runtime": "./dist/runtime/index.js",
     "./package.json": "./package.json",
     "./dom": "./dist/dom/index.js",

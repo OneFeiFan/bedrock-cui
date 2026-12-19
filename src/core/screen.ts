@@ -16,7 +16,7 @@
  * 页面在构建时运行一次：数据是占位（编译为读取第 n 个表单按钮的绑定），绑定了方法的 Button 与跳转元素编译为表单按钮。
  * 序号与标记由本模块分配，写进清单（ScreenManifest），脚本端运行时按清单把名字映射回序号。
  */
-import { Panel, Element, Button } from './element.js'
+import { Panel, Element, Button, clickBinding } from './element.js'
 import { Link, NavButton, Router, Tabs, type PageFunction } from './pageElements.js'
 import { Size, type LengthLike } from './values.js'
 import { PropRef, type Expr } from './expr.js'
@@ -70,13 +70,7 @@ export class ScreenButton extends Panel {
      * 方法从视图的参数中解构得到；close 为内置的「关闭界面」
      */
     onClick(method: MethodRef, ...args: unknown[]): this {
-        if (!method || typeof (method as MethodRef).__method !== 'string') throw new Error('onClick() 的第一个参数应是从页面函数的参数中解构得到的方法，例如 page: ({ buy }) => … 中的 buy')
-        // 参数写进清单（JSON）：只允许文字、有限的数字、布尔值、null、数组与普通对象（函数等会被 JSON 悄悄变成 null）
-        const jsonable = (v: unknown): boolean => v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))
-            || (Array.isArray(v) && v.every(jsonable))
-            || (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(jsonable))
-        if (!args.every(jsonable)) throw new Error('onClick() 的参数须能写成 JSON（文字、数字、布尔值、null、数组、普通对象）')
-        this.binding = { method: method.__method, args }
+        this.binding = clickBinding(method, args)
         return this
     }
     constructor(index: number, tag: string, focusTag: string) {
