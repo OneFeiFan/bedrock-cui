@@ -9,6 +9,8 @@ bedrock-cui 通过 [sapdon](https://github.com/Meteage/sapdon) 构建附加包�
 
 sapdon 负责项目结构、清单、UUID、脚本打包与部署，bedrock-cui 负责界面与预览。
 
+下文默认构建国际版服务端表单。网易工程请看[登记网易画布](#登记网易画布)，两种目标使用同一个 `useSapdon()` 入口。
+
 ## 接入已有的项目
 
 安装 bedrock-cui：
@@ -67,6 +69,45 @@ book.open(player)
 - 将字形图写入 `res/`。
 
 `cui.generated.js` 与 `cui.generated.d.ts` 每次构建时重新生成，可以加入 `.gitignore`。
+
+## 登记网易画布
+
+使用含网易适配器的 CUI 源码构建。把 `defineUI` 页面放进 `screens`，在 `netease.scriptDir` 填行为包内的 Python 包目录。下面的代码放在 SAPDon 4 的构建入口。项目同时登记物品、方块时，把唯一一次 `registry.submit()` 留到最后。
+
+```js
+import { GRegistry, addPacketResolver, registry } from '@sapdon/core'
+import { defineUI, Label, Page } from 'bedrock-cui'
+import { useSapdon } from 'bedrock-cui/node'
+
+const status = defineUI({
+    id: 'cui_ui:status_panel',
+    props: { title: { type: String, default: '空闲' } },
+    page: ({ title }) => new Page().add(new Label(title).setSize(100, 14)),
+})
+const config = {
+    namespace: 'example',
+    screens: [status],
+    netease: { scriptDir: 'demo_script/client' },
+}
+useSapdon(config, { GRegistry, addPacketResolver })
+registry.submit()
+```
+
+执行 `sapdon compile` 后，资源包的 `ui/_ui_defs.json` 应包含 `ui/status_panel.json`，行为包的 `demo_script/client/status_panel.py` 提供 `CuiScreen`。在手写客户端模块中继承这个类，按[网易客户端示例](netease.md#让客户端提供数据)注册界面和处理动作。构建只生成画布和绑定，游戏中的库存与结算由模组负责。
+
+- `netease.moduleName` 可按页面指定 Python 模块名，如 `screen => 'StatusScreen'`。省略时取界面 id 去掉 `cui_ui:` 的部分。目录和模块名使用 Python 标识符，目录用 `/` 分隔。
+- `netease.pocket` 可传入同 id 的携带版页面数组。编译器核对绑定和模板，游戏按 `$pocket_screen` 选择布局。未提供第二种布局的页面共用原布局。
+- 已经使用 `@sapdon/ui` 的项目可以同时传入 `UISystemRegistry` 合并登记。只用画布时传上例的两个成员即可，避免引入该包默认登记的箱子与 HUD。
+
+要独立编译同一份配置，将最后两行换成下面的调用。它只返回内存中的文件，保存时需把 `ui` 的相对路径合入资源包的 `ui/_ui_defs.json`。
+
+```js
+// 接上例
+import { CuiApp } from 'bedrock-cui/node'
+const { ui, python, textures } = CuiApp.fromConfig(config).compileNetease()
+```
+
+`ui` 和 `textures` 分别按资源包相对路径提供 JSON 对象和 PNG 字节，`python` 按行为包相对路径提供源码。单个页面也可直接调用 [compileNeteaseScreen](netease.md#编写画布)。国际版仍用 `CuiApp.compile()`，或省略 `netease` 再调用 `useSapdon()`。
 
 ## 注意事项
 

@@ -7,3 +7,5 @@
 export * from './tools.js'
 export { checkScripts } from './check.js'
 export { CuiApp, useSapdon, type CuiCompiled, type SapdonCore } from './app.js'
+export type { NeteaseBundle } from './netease.js'
+export type { NeteaseOptions } from '../core/config.js'

@@ -130,6 +130,7 @@
 | `WrapOptions` | 接口 | wrapText() 的选项。 |
 | `PaginateOptions` | 接口 | paginate() 的选项。 |
 | `CuiConfig` | 接口 | 项目配置。 |
+| `NeteaseOptions` | 接口 | 网易画布的 Python 包目录、模块名和携带版页面。 |
 | `CuiPreviewForm` | 接口 | 预览中某个界面的表单数据：title、text、buttons。 |
 | `CuiScreen` | 类型 | 配置中的一个界面：返回根控件的函数，或 { build, routed }。 |
 | `ScreenOptions` | 接口 | defineUI() 的选项。 |

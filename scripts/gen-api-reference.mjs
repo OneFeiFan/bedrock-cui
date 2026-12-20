@@ -110,6 +110,7 @@ const PAGES = [
             ['WrapOptions', 'wrapText() 的选项。'],
             ['PaginateOptions', 'paginate() 的选项。'],
             ['CuiConfig', '项目配置。'],
+            ['NeteaseOptions', '网易画布的 Python 包目录、模块名和携带版页面。'],
             ['CuiPreviewForm', '预览中某个界面的表单数据：title、text、buttons。'],
             ['CuiScreen', '配置中的一个界面：返回根控件的函数，或 { build, routed }。'],
             ['ScreenOptions', 'defineUI() 的选项。'],
@@ -127,7 +128,7 @@ const PAGES = [
     { file: 'api-node.md', title: 'bedrock-cui/node', intro: '构建工具，只在 Node 中使用。', modules: [['bedrock-cui/node', 'src/node/index.ts', [
         ['构建', [
             ['useSapdon', '按项目配置接入 sapdon 的构建（在 sapdon 项目的入口文件中调用）。'],
-            ['CuiApp', '挂载界面、导出翻页路由、生成字形图；fromConfig() 由项目配置创建，compile() 只编译，useSapdon() 接入 sapdon 的构建。'],
+            ['CuiApp', 'fromConfig() 读取项目配置，compile() 编译国际版表单，compileNetease() 编译网易画布，useSapdon() 接入 sapdon 构建。'],
             ['checkScripts', '对行为包中的脚本做类型检查，返回错误信息。'],
         ]],
         ['资源', [
@@ -135,6 +136,8 @@ const PAGES = [
         ]],
         ['类型', [
             ['CuiCompiled', 'CuiApp.compile() 的结果。'],
+            ['NeteaseBundle', 'CuiApp.compileNetease() 返回的界面、Python 绑定与贴图。'],
+            ['NeteaseOptions', '网易画布的 Python 包目录、模块名和携带版页面。'],
             ['SapdonCore', 'useSapdon() 所需的 sapdon 模块成员。'],
         ]],
     ]]] },

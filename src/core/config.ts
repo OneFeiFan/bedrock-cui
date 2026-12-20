@@ -33,11 +33,21 @@ export interface CuiPreviewForm {
     buttons?: (string | { text: string, icon?: string })[]
 }
 
+/** 指定后，useSapdon 输出网易画布和客户端绑定，目录相对于行为包。 */
+export interface NeteaseOptions {
+    scriptDir: string
+    /** Python 模块名，不带 .py。缺省取界面命名空间。 */
+    moduleName?: (screen: Screen) => string
+    /** 可选的携带版布局，与 screens 通过同一 id 对应。 */
+    pocket?: readonly Screen[]
+}
+
 export interface CuiConfig {
     /** 界面文件的命名空间（ui/<namespace>.json） */
     namespace: string
     /** 界面：defineUI 定义的界面对象的数组；或「界面 id → 返回根控件的函数」（需要路由方式时写成 { build, routed: true }） */
     screens: Screen[] | Record<string, CuiScreen | Screen>
+    netease?: NeteaseOptions
     /** 存放贴图的资源包目录（相对项目根目录），用于预览与静态检查；缺省 ['res'] */
     textures?: string[]
     /** 字形图（GlyphSheet），图标贴图从 textures 目录中查找 */

@@ -9,7 +9,7 @@
 | 名称 | 种类 | 说明 |
 |---|---|---|
 | `useSapdon` | 函数 | 按项目配置接入 sapdon 的构建（在 sapdon 项目的入口文件中调用）。 |
-| `CuiApp` | 类 | 挂载界面、导出翻页路由、生成字形图；fromConfig() 由项目配置创建，compile() 只编译，useSapdon() 接入 sapdon 的构建。 |
+| `CuiApp` | 类 | fromConfig() 读取项目配置，compile() 编译国际版表单，compileNetease() 编译网易画布，useSapdon() 接入 sapdon 构建。 |
 | `checkScripts` | 函数 | 对行为包中的脚本做类型检查，返回错误信息。 |
 
 ## 资源
@@ -23,4 +23,6 @@
 | 名称 | 种类 | 说明 |
 |---|---|---|
 | `CuiCompiled` | 接口 | CuiApp.compile() 的结果。 |
+| `NeteaseBundle` | 接口 | CuiApp.compileNetease() 返回的界面、Python 绑定与贴图。 |
+| `NeteaseOptions` | 接口 | 网易画布的 Python 包目录、模块名和携带版页面。 |
 | `SapdonCore` | 接口 | useSapdon() 所需的 sapdon 模块成员。 |

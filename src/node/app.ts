@@ -14,7 +14,8 @@ import type { GlyphSheet } from '../core/glyphs.js'
 import type { LintIssue } from '../mc/lint.js'
 import type { TextureInfo } from '../layout/engine.js'
 import type { ServerPaging } from '../core/serverPagesShared.js'
-import { screenOf, type CuiConfig } from '../core/config.js'
+import { screenOf, type CuiConfig, type NeteaseOptions } from '../core/config.js'
+import { compileCanvas, registerCanvas, type NeteaseBundle } from './netease.js'
 import { Screen, type ScreenManifest } from '../core/screen.js'
 import { encodePng, renderGlyphSheet, textureInfoFrom } from './tools.js'
 import { SOLID_TEXTURE } from '../core/values.js'
@@ -44,11 +45,11 @@ export interface SapdonCore {
         register(name: string, root: string, path: string, data: object): unknown
         beforeSubmit(hook: (entries: readonly { name: string, root: string, path: string, data?: unknown }[]) => void): unknown
     }
-    /** 合并各方的 _ui_defs.json；不给时 bedrock-cui 自己登记（项目里别的界面定义会被覆盖） */
+    /** 合并各方的 _ui_defs.json。纯网易工程也可交给 core 的包解析器合并。 */
     UISystemRegistry?: { addOuterUIdefs(defs: string[]): void }
     /**
-     * sapdon 的构建包解析器（@sapdon/core 的 addPacketResolver）。给出时，界面文件写成紧凑的 JSON；
-     * 不给时由 sapdon 按缩进 2 格写出（嵌套很深的控件树中，缩进约占文件的八成）
+     * SAPDon 的构建包解析器。网易目标用它交付 Python 绑定和 PNG，必须提供。
+     * 国际版可选，提供时会将界面写成紧凑的 JSON。
      */
     addPacketResolver?(resolver: (state: { entries: readonly { name: string, root: string, path: string, data: unknown }[] }) => { files?: unknown[], consumed?: unknown[] } | void, options?: { priority?: number, id?: string }): void
 }
@@ -84,6 +85,8 @@ function mergeHudPatch(base: unknown, patch: object): object {
 
 export class CuiApp {
     private readonly panels: ServerPanel[] = []
+    private readonly pages: Screen[] = []
+    private netease?: NeteaseOptions
     private textures?: (texture: string) => TextureInfo | undefined
     private readonly sheets: { sheet: GlyphSheet, resolve: (texture: string) => string }[] = []
 
@@ -95,6 +98,7 @@ export class CuiApp {
     /** 挂载 defineUI 定义的界面：构建视图，记下清单 */
     addScreen(screen: Screen): this {
         const { root, manifest } = screen.build()
+        this.pages.push(screen)
         this.manifests.set(screen.id, manifest)
         return this.screen(screen.id, root)
     }
@@ -102,6 +106,7 @@ export class CuiApp {
     /** 由项目配置创建（root = 项目根目录，贴图目录相对于它） */
     static fromConfig(config: CuiConfig, root = process.cwd()): CuiApp {
         const app = new CuiApp(config.namespace)
+        app.netease = config.netease
         if (Array.isArray(config.screens)) for (const s of config.screens) app.addScreen(s)
         else for (const [panelId, s] of Object.entries(config.screens)) {
             if (s instanceof Screen) {
@@ -172,6 +177,13 @@ export class CuiApp {
         return { files: files as Record<string, object>, paging, screens, glyphs, issues }
     }
 
+    /** 独立编译网易资源和客户端绑定，不写文件。 */
+    compileNetease(options = this.netease): NeteaseBundle {
+        if (!options) throw new Error('请指定 netease.scriptDir')
+        if (this.pages.length !== this.panels.length) throw new Error('网易画布需要 defineUI 页面')
+        return compileCanvas(this.pages, options)
+    }
+
     /** 打印检查结果；有错误就抛出（构建失败） */
     private report(issues: LintIssue[]): void {
         for (const i of issues) (i.level === 'error' ? console.error : console.warn)(`[bedrock-cui] ${i.level === 'error' ? '错误' : '警告'} ${i.rule} ${i.path}：${i.message}`)
@@ -190,14 +202,19 @@ export class CuiApp {
     }
 
     /**
-     * 嵌入 sapdon 的构建（在 sapdon 项目的入口文件 main.ts 里调用）：提交前钩子里编译并登记界面 JSON，_ui_defs 交给 UISystemRegistry 合并；
-     * 把 cui.generated.js / .d.ts 写进项目脚本目录（缺省 scripts/），由 sapdon 的 rollup 打包；字形图写进 res/（res 在项目代码运行之前同步，变了要再构建一次）。
+     * 在入口的 registry.submit() 之前调用。提供 netease 时将画布与绑定交给 SAPDon。
+     * 缺省生成国际版服务端表单，并把 cui.generated.js 与声明写进脚本目录。
      */
-    useSapdon(sapdon: SapdonCore, options: { scriptsDir?: string, resDir?: string } = {}): this {
+    useSapdon(sapdon: SapdonCore, options: { scriptsDir?: string, resDir?: string, netease?: NeteaseOptions } = {}): this {
         // sapdon 4 提交构建内容时用 JSON.rawJSON / JSON.isRawJSON（Node 21 起才有）。旧版 Node 上提交会出错，而 sapdon 只打印
         // 「Dev server not running」、构建照样成功——包里缺了全部界面文件却毫无提示。所以在这里先拦住
         if (typeof (JSON as unknown as { rawJSON?: unknown }).rawJSON !== 'function') {
             throw new Error(`bedrock-cui：sapdon 4 需要 Node.js 22.12 或更高版本（当前 ${process.version} 没有 JSON.rawJSON，提交构建内容会失败，界面文件不会写出）`)
+        }
+        const netease = options.netease ?? this.netease
+        if (netease) {
+            registerCanvas(sapdon, this.namespace, () => this.compileNetease(netease))
+            return this
         }
         // 界面文件写成紧凑的 JSON：认领 bedrock-cui 登记的界面文件，以文本写出（sapdon 缺省按缩进 2 格写 JSON）
         const ours = new Set<string>()
