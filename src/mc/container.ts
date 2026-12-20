@@ -1,5 +1,5 @@
 import { Button, Panel, Raw, Stack, type Element } from '../core/element.js'
-import { Anchor } from '../core/values.js'
+import { Anchor, Length } from '../core/values.js'
 import { compileNamespace, type CompileResult } from './compile.js'
 
 export type ContainerTarget = 'bedrock' | 'netease'
@@ -115,14 +115,49 @@ function desktop(ns: string, title: string, height: number) {
     ]}
 }
 
-function pocket(title: string, count: number, collection: string) {
-    // 小屏交还引擎的可滚动双栏，确保所有槽位都能到达。
+const percent = (part: number, total: number) => +(100 * part / total).toFixed(5)
+
+// 从已校验的同一棵树派生触控布局，槽号、分组和装饰一起缩放。
+function pocketBody(body: ContainerPage, height: number) {
+    function resize(parent: Element, w: number, h: number) {
+        const relative = (v: number | string, length: number) =>
+            typeof v === 'number' && length > 0 ? Length.pct(percent(v, length)) : Length.from(v)
+        for (const el of parent.children) {
+            const [width, childHeight] = el.size?.toJSON() ?? [w, h]
+            const [x, y] = el.offset?.toJSON() ?? [0, 0]
+            if (el.offset) el.setOffset(relative(x, w), relative(y, h))
+            if (el.size) el.setSize(relative(width, w), relative(childHeight, h))
+            if (el instanceof Raw && el.template === 'common.container_item') {
+                el.setTemplate('common.pocket_ui_container_item').setJson({...el.json,
+                    $cell_image_size: ['100%', '100%'], $item_renderer_panel_size: ['100%', '100%'],
+                    $item_renderer_size: ['86%', '86%'],
+                })
+            }
+            resize(el, typeof width === 'number' ? width : 0, typeof childHeight === 'number' ? childHeight : 0)
+        }
+    }
+    const result = body.clone().setAnchor(Anchor.TOP_CENTER).setOffset(0, 0)
+        .setSize(Length.pct(), Length.ofOwnWidth(percent(height, 162)))
+    resize(result, 162, height)
+    return result
+}
+
+function pocket(ns: string, title: string, height: number) {
+    // 左栏保留原生背包。右栏按九格宽度等比居中，超出视口时可滚动。
     return {type: 'panel', controls: [
         use('helpers@common.container_gamepad_helpers', {layer: 3}),
         use('background@pocket_containers.background_panel', {layer: 0}),
         use('header@pocket_containers.header_area', {layer: 2, $container_title: title, $localize_title: true}),
         use('bag@pocket_containers.half_screen', {$container_size: 36, $pane_collection: 'combined_hotbar_and_inventory_items'}),
-        use('storage@pocket_containers.half_screen', {anchor_from: 'top_middle', $container_size: count, $pane_collection: collection}),
+        {machine: {
+            type: 'panel', size: ['50%', '100% - 27px'], offset: [0, 27],
+            anchor_from: 'top_middle', anchor_to: 'top_left', layer: 1,
+            controls: [use('layout@common.scrolling_panel', {
+                size: ['94%', percent(height, 162) + '%x + 2px'], max_size: [9 * 28, '95%'],
+                $scrolling_content: ns + '.pocket_body', $show_background: false,
+                $allow_scrolling_even_when_content_fits: false,
+            })],
+        }},
         use('selected_item_details_factory@common.selected_item_details_factory'),
         use('item_lock_notification_factory@common.item_lock_notification_factory'),
         use('cursor@common.gamepad_cursor_button'),
@@ -147,13 +182,14 @@ export function compileContainer(page: ContainerPage, target: ContainerTarget): 
     if (width !== 162 || typeof height !== 'number' || !Number.isFinite(height) || height < cell)
         throw new Error('上半部宽度固定为 162，高度至少为 18')
     const collection = netease ? 'netease_container' : 'container_items'
-    const {json, issues} = compileNamespace(ns, {body: buildBody(page, collection, height)})
+    const body = buildBody(page, collection, height)
+    const {json, issues} = compileNamespace(ns, {body, pocket_body: pocketBody(body, height)})
     if (height + 116 > 240) issues.push({
         rule: 'container-height', level: 'warning', path: ns,
         message: '桌面容器总高度为 ' + (height + 116) + '，请在目标 GUI 缩放下核对上下边缘',
     })
     json.desktop = desktop(ns, title, height)
-    json.pocket = pocket(title, slotCount, collection)
+    json.pocket = pocket(ns, title, height)
     const files: Record<string, Json> = {['ui/' + ns + '.json']: json}
     const profiles = [
         {requires: '$desktop_screen', $screen_content: ns + '.desktop',

@@ -76,6 +76,8 @@ export interface Box {
     scope: Scope
     // image
     texture?: string
+    /** 非九宫格图集上的取样区域，单位为贴图像素。 */
+    uv?: Rect
     /** 实际画出贴图的矩形（keep_ratio 之后） */
     draw?: Rect
     /** 九宫格边宽：界面像素（画到屏幕上的宽度） */
@@ -282,9 +284,15 @@ class Engine {
             }
             box.draw = rect
             const keep = n.props.keepRatio ?? tex !== SOLID_TEXTURE     // 内置纯白贴图缺省拉伸铺满
+            if (!box.nineslice && n.props.uvSize) {
+                const [x, y] = n.props.uv ?? [0, 0]
+                const [w, h] = n.props.uvSize
+                if (w > 0 && h > 0) box.uv = {x, y, w, h}
+            }
             if (keep && !box.nineslice && info?.size) {
-                const k = Math.min(rect.w / info.size[0], rect.h / info.size[1])
-                const dw = info.size[0] * k, dh = info.size[1] * k
+                const [w, h] = box.uv ? [box.uv.w, box.uv.h] : info.size
+                const k = Math.min(rect.w / w, rect.h / h)
+                const dw = w * k, dh = h * k
                 box.draw = { x: rect.x + (rect.w - dw) / 2, y: rect.y + (rect.h - dh) / 2, w: dw, h: dh }
             }
             if (n.props.clipRatio !== undefined) box.clipRatio = Number(this.value(n.props.clipRatio, scope, 0))

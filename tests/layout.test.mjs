@@ -223,3 +223,13 @@ test('静态检查 nineslice-too-small：九宫格图片比自己的边框还小
         new Image('textures/ui/purple').setName('thin').setSize(100, 6))
     assert.deepEqual(compileNamespace('t', { root }, { textures: tex }).issues.filter((i) => i.rule === 'nineslice-too-small').map((i) => i.path.split('/').pop()), ['tiny', 'thin'])
 })
+
+test('图集截取按一帧的比例居中，保留非零偏移', () => {
+    const img = new Image('atlas').setName('frame').setSize(24, 20).setUV(16, 32, 16, 16)
+    const boxes = run(new Panel().add(img), { textures: () => ({ size: [32, 96] }) })
+    const frame = findBox(boxes, 'frame')
+    assert.deepEqual(frame.uv, { x: 16, y: 32, w: 16, h: 16 })
+    assert.equal(frame.draw.w, 20)
+    assert.equal(frame.draw.h, 20)
+    assert.equal(frame.draw.x - frame.rect.x, 2)
+})

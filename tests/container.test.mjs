@@ -22,8 +22,18 @@ test('同一个十五槽页面使用真实容器集合，重复编译不会改�
         assert.equal(collect(json.body,'item@common.container_item').length,15)
         assert.equal(collect(json.desktop,'hotbar@common.hotbar_grid_template').length,1)
         assert.equal(collect(json.desktop,'inventory@common.inventory_panel_bottom_half_with_label').length,1)
-        assert.deepEqual(collect(json.pocket,'$pane_collection'),['combined_hotbar_and_inventory_items',collection])
-        assert.deepEqual(collect(json.pocket,'$container_size'),[36,15])
+        assert.deepEqual(collect(json.pocket,'$pane_collection'),['combined_hotbar_and_inventory_items'])
+        assert.deepEqual(collect(json.pocket,'$container_size'),[36])
+        assert.deepEqual(collect(json.pocket,'$scrolling_content'),[json.namespace+'.pocket_body'])
+        const pocket = json.pocket_body
+        assert.deepEqual(collect(pocket,'text'),['材料','中转','样本'])
+        assert.deepEqual(collect(pocket,'collection_index'),collect(json.body,'collection_index'))
+        assert.deepEqual(collect(pocket,'$item_collection_name'),Array(15).fill(collection))
+        assert.equal(collect(pocket,'item@common.pocket_ui_container_item').length,15)
+        const groups = pocket.controls.map(c=>Object.values(c)[0]).filter(c=>c.type==='panel')
+        assert.deepEqual(groups.map(g=>collect(g,'collection_index')),[[0,1,2,3,4,5,6,7,8],[9],[10],[11,12,13,14]])
+        assert.deepEqual(groups.map(g=>g.offset.map((v,i)=>Math.round(parseFloat(v)*[162,68][i]/100))),
+            [[0,13],[70,31],[108,31],[126,22]])
         assert.deepEqual(collect(json.pocket,'$localize_title'), [true])
         assert.doesNotMatch(JSON.stringify(result.files), /form_button|server_form|#form_text/)
     }
@@ -69,5 +79,6 @@ test('平台容量按目标检查，独立布局支持非顺序槽号', () => {
     assert.equal(wide.issues.some(i=>i.rule==='container-height'),true)
     const sample = new ContainerPage('two','小柜',2).add(new Slot(1),new Slot(0).setOffset(18,0))
     const result = compileContainer(sample,'bedrock')
-    assert.deepEqual(collect(result.files,'collection_index'),[1,0])
+    for (const view of ['body','pocket_body'])
+        assert.deepEqual(collect(result.files['ui/cui_container_two.json'][view],'collection_index'),[1,0])
 })

@@ -8,7 +8,7 @@ const destination = process.argv[2]
 if (!destination) throw new Error('请指定一个尚不存在的输出目录')
 fs.mkdirSync(destination)
 const id = 'cui_demo:lab_bench'
-const version = [1, 0, 0]
+const version = [1, 0, 1]
 
 for (const target of ['bedrock', 'netease']) {
     const native = compileContainer(page, target)

@@ -247,7 +247,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     const contentKey = (b: Box): string => {
         const n = b.node, t = textures[b.texture ?? '']
         return JSON.stringify([n.type, b.texture ?? null, n.type === 'image' && !b.texture && isExpr(n.props.texture), n.props.color ?? null,
-            b.nineslice ?? null, b.slice ?? null, t && b.nineslice !== undefined ? degenerate(b, t) : null,
+            b.uv ?? null, b.nineslice ?? null, b.slice ?? null, t && b.nineslice !== undefined ? degenerate(b, t) : null,
             n.type === 'label' ? [b.lines ?? [], !!n.props.shadow, n.props.align ?? null, b.rect.w, n.props.fontScale ?? null, n.props.lineSpacing ?? null] : null])
     }
     /**
@@ -298,6 +298,13 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
                 Object.assign(d.style, { borderStyle: 'solid', borderWidth: `${S(tp)} ${S(r)} ${S(bt)} ${S(l)}`, borderImage: `url("${tintUrl(t.url, n.props.color)}") ${st} ${sr} ${sb} ${sl} fill stretch`, boxSizing: 'border-box' })
             } else {
                 Object.assign(d.style, { backgroundImage: `url("${tintUrl(t.url, n.props.color)}")`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' })
+                if (b.uv && t.size) {
+                    const {x, y, w, h} = b.uv
+                    const [tw, th] = t.size
+                    // CSS 百分比位置按容器与背景的尺寸差计算，整轴覆盖时偏移为零。
+                    d.style.backgroundSize = `${100 * tw / w}% ${100 * th / h}%`
+                    d.style.backgroundPosition = `${tw === w ? 0 : 100 * x / (tw - w)}% ${th === h ? 0 : 100 * y / (th - h)}%`
+                }
             }
         } else if (n.type === 'label' && pixel.value && drawPixelLabel(d, b, n, pixel.value)) {
             // 像素字体画好了（画不出来——例如 Unifont 没加载——就走下面的系统字体画法，文字不会消失）

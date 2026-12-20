@@ -27,7 +27,6 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./jsx-runtime": "./dist/core/jsx-runtime.js",
     "./web": "./dist/web/index.js",
     "./node": "./dist/node/index.js",
     "./netease": "./dist/netease/index.js",
