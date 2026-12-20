@@ -10,7 +10,7 @@
 |---|---|---|
 | `mountPreview` | 函数 | 在网页元素中按游戏的规则绘制界面。 |
 | `runScreenInBrowser` | 函数 | 在浏览器中运行界面文件的逻辑（bedrock-cui dev 与手册网站的预览共用）：点击 → 方法 → 重新显示；游戏 API 为模拟对象。 |
-| `ScreenPreviewOptions` | 接口 | runScreenInBrowser 的选项：清单、路由表、预览的表单数据、日志。 |
+| `ScreenPreviewOptions` | 接口 | runScreenInBrowser 的选项包含清单、路由表、初始 props、表单数据、局部更新回调和日志。 |
 
 ## 类型
 
@@ -18,4 +18,4 @@
 |---|---|---|
 | `PreviewOptions` | 接口 | mountPreview() 的选项。 |
 | `PreviewTexture` | 接口 | 预览使用的贴图：地址与贴图信息。 |
-| `Preview` | 接口 | mountPreview() 的返回值：表单数据的信号、resetToggles()、清除本地拖动位移的 resetDrags() 等。 |
+| `Preview` | 接口 | mountPreview() 的返回值。用 inspectAt(x, y) 检查控件，用 resetToggles() 和 resetDrags() 重置状态，卸载时调用 dispose()。 |

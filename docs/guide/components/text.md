@@ -1,6 +1,6 @@
 # Text 与 InlineIcon
 
-`Text` 是可以插入行内图标的文字，由 bedrock-cui 排版。图标由 `InlineIcon.of()` 创建，以模板字符串写入文字。用法见[文字](../text.md#文字中的图标)。
+在 `Text` 的模板字符串中用 `icon()` 插入方块、物品或贴图。已有的 `InlineIcon.of()` 仍可用于贴图。用法见[文字中的图标](../text.md#文字中的图标)和[附加包物品](item-renderer.md#显示附加包里的物品)。
 
 ```js preview=card 180x70
 import { Anchor, Color, Image, InlineIcon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
@@ -14,7 +14,44 @@ const card = new Panel().setSize(150, 50).add(
 )
 ```
 
-`Text` 只能用于构建时已知的文字。运行期文字中的图标见[字形图标](../glyph-icons.md)。
+`Text` 在构建时排好文字和图标的位置。图标可以随页面数据变化，见[运行时切换图标](item-renderer.md#运行时切换图标)。国际版在运行时才知道整句话时，可以改用 `RichText`。
+
+## 运行时图文
+
+把图标直接写进脚本生成的字符串。下面的 `message` 可以改变字数、图标位置、数量和顺序。换行时会保留颜色和粗体。
+
+```js
+import { Page, RichText, defineUI, icon } from 'bedrock-cui'
+
+export const report = defineUI({
+    id: 'cui_ui:report',
+    props: { message: { type: String, default: '等待合成' } },
+    page: ({ message }) => new Page().add(
+        new RichText(message, { width: 156, lines: 3, icons: 2, lineGap: 2 }),
+    ),
+})
+
+export function showResult(player, count) {
+    const message = `§a获得 ${icon('minecraft:chest', 16)} × ${count}§r\n材料 ${icon('textures/items/diamond')} × 2`
+    report.open(player, { message })
+}
+```
+
+也可以把 `computed` 返回的字符串交给控件，或用 `report.patch(player, { message })` [更新已打开的页面](../logic.md#更新显示)。请在同一个行为包脚本中生成和使用 `icon()` 记号。跨存档保存或通过网络传送时，保存物品名和数量，显示前再拼接字符串。
+
+`width` 是像素宽度，`lines` 和 `icons` 分别限制整段的行数与图标数，默认各为 1。`lineGap` 是额外行间距，默认 0。图标有 8 和 16 像素两种尺寸。文字使用字号 1，采用较宽的移动端字宽预留位置，PC 上字与图之间可能多出少量空隙。超出上限会截断并提示。
+
+国际版会为每段文字和每个图标分别预留内容及位置，额外使用 `2 × (lines + 2 × icons)` 个表单按钮。固定句式优先用 `Text`。现有字形页仍可配合 [Label](../glyph-icons.md) 使用。网易独立画布用 `Text` 搭配 `icon(属性)`。
+
+在源码仓库的 `examples/live_recipe` 目录运行 `node ../../bin/bedrock-cui.mjs dev`，点击材料可以看到一段说明换成带图标的库存和配方。
+
+<!-- api: RichText -->
+**创建**
+
+- `new RichText(content: PropRef, options: RichTextOptions)`
+
+另有所有控件共有的属性与方法，见 [Element](element.md)。
+<!-- /api -->
 
 ## API
 
@@ -46,13 +83,14 @@ const card = new Panel().setSize(150, 50).add(
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
 | `marker` | 只读 | `string` | 写进文字里的记号字符 |
+| `texture` | — | `Texture \| undefined` | 贴图图标的原始材质 |
 | `advance` | — | `number` | 占的宽度（界面像素）= 边长 + 间距 |
 
 **方法**
 
 | 方法 | 说明 |
 |---|---|
-| `InlineIcon.of(texture: Texture \| string, size: InlineIconSize = 8, gap = 1)` | 一个行内图标：texture 通常是 16×16 的物品贴图 |
+| `InlineIcon.of(texture: Texture \| string, size: InlineIconSize = 8, gap = 1)` | 将贴图放到文字里 |
 | `toString()` |  |
 | `InlineIcon.lookup(ch: string)` | 某个字符是不是行内图标的记号 |
 | `InlineIcon.within(text: string)` | 文字里有没有行内图标 |

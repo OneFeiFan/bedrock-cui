@@ -48,8 +48,12 @@ export interface CuiConfig {
     /** 界面：defineUI 定义的界面对象的数组；或「界面 id → 返回根控件的函数」（需要路由方式时写成 { build, routed: true }） */
     screens: Screen[] | Record<string, CuiScreen | Screen>
     netease?: NeteaseOptions
-    /** 存放贴图的资源包目录（相对项目根目录），用于预览与静态检查；缺省 ['res'] */
+    /** 国际版把完全相同的控件定义提取为共享模板，默认关闭。 */
+    compact?: boolean
+    /** 存放贴图的资源包目录（相对项目根目录），用于预览、静态检查和生成方块图标，缺省 ['res'] */
     textures?: string[]
+    /** 国际版和预览共用的物品外观。按标识符指定贴图路径、方块面材质或当前包组合的完整 idAux。 */
+    items?: Record<string, string | number | { block: string | { top: string, left: string, right: string } }>
     /** 字形图（GlyphSheet），图标贴图从 textures 目录中查找 */
     glyphs?: GlyphSheet[]
     /** 行为包脚本目录（相对项目根目录），翻页路由表 cui.generated.js 写在这里；缺省 'scripts' */

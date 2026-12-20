@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Color, Draggable, Image, Label, Panel, PropRef, Scroll, Texture, Toggle } from '../dist/index.js'
+import { defineUI, local, Button, Color, Draggable, Image, ItemRenderer, Label, Panel, PropRef, Scroll, Texture, Toggle } from '../dist/index.js'
 import { CollectionItem } from '../dist/internal.js'
 import { findBox } from '../dist/layout/engine.js'
 import { mountPreview } from '../dist/web/index.js'
@@ -260,4 +260,68 @@ test('web drag: legacy synthetic mouse input works outside capture and dispose r
     for (const name of ['mousemove', 'mouseup', 'blur', 'resize']) assert.equal(window.listeners.get(name)?.size, 0)
     send('pointerup', 205, 135)
     assert.equal(presses, 1)
+})
+
+test('检查控件按界面像素返回最上层可见子节点和祖先，不触发动作', t => {
+    const button = new Button().setName('pick').setRect(5, 6, 30, 20)
+    button.add(new Image(Texture.SOLID).setName('icon').setRect(2, 2, 8, 8))
+    const { preview } = setup(t, rootWith(button))
+    assert.deepEqual(preview.inspectAt(9, 10).map(b => b.node.name), ['icon', 'pick', 'root'])
+    assert.deepEqual(preview.inspectAt(60, 60), [])
+})
+
+test('ItemRenderer 在预览里标明 idAux、允许点击父按钮，清空时移除占位图', t => {
+    const icon = new ItemRenderer('minecraft:chest')
+    let clicks = 0
+    const { screen, preview, send } = setup(t, rootWith(at(new Button(), 'slot', 40, 40)
+        .setOnPress(() => clicks++).add(icon)))
+    const cube = () => screen.children.find(c => c.dataset.itemIdAux)
+    assert.equal(cube().dataset.itemIdAux, '3538944')
+    assert.equal(cube().style.pointerEvents, 'none')
+    send('pointerdown', 20, 20)
+    send('pointerup', 20, 20)
+    assert.equal(clicks, 1)
+    icon.setItem(0)
+    preview.formText.value = 'refresh'
+    assert.equal(cube(), undefined)
+})
+
+test('物品标识符使用配置中的预览图，未映射的名称保留占位', t => {
+    const pane = rootWith(at(new ItemRenderer('sample:core'), 'named', 40, 40),
+        at(new ItemRenderer('sample:other'), 'other', 40, 40))
+    const { screen } = setup(t, pane, { textures: { 'sample:core': { url: '/core.png', size: [64,64] } } })
+    assert.ok(screen.children.some(c => c.style.backgroundImage?.includes('core.png')))
+    assert.ok(screen.children.some(c => c.title?.includes('sample:other')))
+})
+
+test('客户端选择、开合与图文切换不发出表单点击', t => {
+    const ui = defineUI({
+        id: 'cui_ui:tap',
+        page() {
+            const picked = local('a'), details = local(false)
+            return rootWith(
+                at(new Button().onClick(picked.select('a')), 'a', 40, 20),
+                at(new Button().onClick(picked.select('b')).add(new Label('B')), 'b', 40, 20, 50),
+                at(new Button().onClick(details.toggle), 'toggle', 40, 20, 100),
+                at(new Label('A').setVisible(picked.is('a')), 'first', 60, 10, 0, 35),
+                at(new Image(Texture.SOLID).setVisible(picked.is('b')), 'second', 60, 10, 0, 35),
+                at(new Label('notes').setVisible(details.value.and(picked.is('b'))), 'notes', 60, 10, 0, 55),
+            )
+        },
+    })
+    const { root, manifest } = ui.build()
+    assert.equal(manifest.buttons.length, 0)
+    const { send, box, preview } = setup(t, root, { onFormButton(){ assert.fail('unexpected submit') } })
+    const tap = x => { send('pointerdown',x,10); send('pointerup',x,10) }
+    assert.ok(box('first'))
+    tap(70)
+    assert.ok(!box('first') && box('second') && !box('notes'))
+    tap(115)
+    assert.ok(box('second') && box('notes'))
+    tap(20)
+    assert.ok(box('first') && !box('notes'))
+    tap(70)
+    assert.ok(box('notes'))
+    preview.resetToggles()
+    assert.ok(box('first') && !box('notes'))
 })

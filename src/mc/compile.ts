@@ -9,10 +9,10 @@
  * - 集合项（FormButton）编译成 sapdon 真机验证过的写法：正方形 grid + grid_position + 内层负偏移 + 集合绑定。
  */
 import { SOLID_TEXTURE } from '../core/values.js'
-import { compileExpr, evalExpr, hasRefs, isExpr, type Expr } from '../core/expr.js'
+import { compileExpr, evalExpr, hasRefs, isExpr, lit, PropRef, type Expr } from '../core/expr.js'
 import type { Anim } from '../core/anim.js'
 import { snapshotRoot, type Element } from '../core/element.js'
-import type { RNode } from '../core/node.js'
+import { walk, type RNode } from '../core/node.js'
 import { lint, lintLayout, type LintIssue, type LintOptions } from './lint.js'
 import { SCROLLBAR } from '../layout/engine.js'
 
@@ -47,6 +47,7 @@ const DYNAMIC: Record<string, { target: string, prop?: string }> = {
     stateFrom: { target: '#toggle_state' },
     text: { target: '#text', prop: 'text' },
     texture: { target: '#texture', prop: 'texture' },
+    itemIdAux: { target: '#item_id_aux' },
     clipRatio: { target: '#clip_ratio', prop: 'clip_ratio' },
     // 水平位置由数据决定：use_anchored_offset 下，偏移取 #anchored_offset_value_x / y（原版 HUD 的写法）
     offsetX: { target: '#anchored_offset_value_x' },
@@ -140,7 +141,9 @@ class Compiler {
                 )
                 continue
             }
-            const c = compileExpr(v as Expr, `${key[0]}${dynIndex++}_`)
+            // 国际版 26.52 从表单文字去掉标记后，纯数字绑定到 #text 会空白。只保护显示，保留语言键和数值运算。
+            const expr = key === 'text' && v instanceof PropRef && !p.localize ? lit('§r').plus(v) : v
+            const c = compileExpr(expr, `${key[0]}${dynIndex++}_`)
             Object.assign(vars, c.variables)
             if (c.globals.length && c.controls.length) {
                 this.issues.push({ rule: 'mixed-sources', level: 'warning', path: n.path, message: `${key} 的表达式同时读全局绑定（${c.globals.join('、')}）与开关状态：真机里开关变化不会触发重新计算。把全局条件放进一个 stateFrom 开关，再按开关名读` })
@@ -193,6 +196,11 @@ class Compiler {
             }
             case 'stack': out.type = 'stack_panel'; out.orientation = p.orientation ?? 'vertical'; break
             case 'grid': out.type = 'grid'; out.grid_dimensions = p.dims; break
+            case 'item_renderer':
+                out.type = 'custom'
+                out.renderer = 'inventory_item_renderer'
+                out.property_bag = { ...out.property_bag as object, '#item_id_aux': isExpr(p.itemIdAux) ? 0 : p.itemIdAux }
+                break
             case 'image':
                 out.type = 'image'
                 if (!isExpr(p.texture)) out.texture = p.texture
@@ -318,6 +326,12 @@ class Compiler {
     }
 }
 
+export interface CompileOptions extends LintOptions {
+    collectionRoots?: Record<string, string>
+    /** 解析项目中的物品标识符，返回贴图、完整 idAux 或客户端绑定。 */
+    resolveItem?: (name: string, builtin?: number) => string | number | Expr | undefined
+}
+
 export interface CompileResult {
     /** 命名空间文件内容 */
     json: Json
@@ -327,13 +341,25 @@ export interface CompileResult {
 /**
  * 编译一个命名空间：`roots` 的每个键是一个顶层元素（可被 `@命名空间.键` 引用）。
  */
-export function compileNamespace(namespace: string, roots: Record<string, Element>, options: LintOptions & { collectionRoots?: Record<string, string> } = {}): CompileResult {
+export function compileNamespace(namespace: string, roots: Record<string, Element>, options: CompileOptions = {}): CompileResult {
     const c = new Compiler(namespace)
     const json: Json = { namespace }
     const all: RNode[] = []
     for (const [name, el] of Object.entries(roots)) {
         c.always = options.alwaysRoots ? options.alwaysRoots.includes(name) : true
         const n = snapshotRoot(el, name)
+        // Text 的行内控件到快照阶段才展开。只在快照上解析，避免双端编译相互污染。
+        walk([n], node => {
+            const p = node.props
+            if (node.type !== 'item_renderer' || !p.itemName) return
+            const value = options.resolveItem?.(p.itemName, p.itemIdAux) ?? p.itemIdAux
+            if (value === undefined) throw new Error(`${node.path} 的 ${p.itemName} 缺少国际版物品外观，请在 config.items 指定贴图、方块材质或已核对的 idAux`)
+            if (typeof value === 'string') {
+                node.type = 'image'
+                p.texture = value
+                delete p.itemIdAux
+            } else p.itemIdAux = value
+        })
         // 独立的 grid_item_template 与内嵌集合项共享同一套绑定检查。
         const group = options.collectionRoots?.[name]
         Object.assign(json, c.control(n, group))

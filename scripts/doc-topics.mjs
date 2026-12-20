@@ -13,6 +13,7 @@ export const TOPICS = {
     Justify: 'layout.md#弹性布局', Align: 'layout.md#弹性布局', Color: 'images.md#颜色与透明度', Texture: 'images.md#image',
     // 界面文件
     defineUI: 'screens.md', defineConfig: 'screens.md#登记界面', Page: 'screens.md#页面函数', Item: 'props.md#声明',
+    local: 'interaction.md#本地开关', signal: 'interaction.md#脚本数据自动更新',
     Button: 'logic.md#按钮与方法', Close: 'logic.md#生命周期', Router: 'pages.md#写法', Tabs: 'tabs.md#tabs',
     Link: 'pages.md#跳转', Back: 'pages.md#跳转', Prev: 'pages.md#跳转', Next: 'pages.md#跳转',
     Anim: 'animation.md', Timer: 'timers.md', ProgressBar: 'timers.md', toggleState: 'bindings.md#开关的状态',

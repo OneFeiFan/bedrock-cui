@@ -19,6 +19,8 @@ panel.add(
 
 属性可以直接赋值，也可以通过 `setXxx()` 链式设置，或用 `set({ ... })` 一次设置多项，见[控件与组件树](../elements.md#设置属性)。
 
+从父控件左上角定位时，`控件.setRect(6, 6, 80, 12)` 等同于 `控件.setAnchor(Anchor.TOP_LEFT).setOffset(6, 6).setSize(80, 12)`。它会覆盖原先的锚点、偏移和尺寸。父控件和自身需要不同的锚点时，用 `setPlacement()`。
+
 ## API
 
 <!-- api: Element -->
@@ -50,6 +52,8 @@ panel.add(
 | `contain` | `setContain()` | `boolean` | 子孙不得越出本元素（含内边距）：静态检查 out-of-bounds |
 | `overflow` | `setOverflow()` | `boolean` | 允许越界（提示框、弹出物）：contain 检查跳过 |
 | `gridPos` | `setGridPos()` | `[number, number] \| undefined` | 在 grid 里的格位 [列, 行] |
+| `gridSpan` | `setGridSpan()` | `[number, number] \| undefined` | 在网格中占用的列数和行数 |
+| `alignSelf` | `setAlignSelf()` | `Align \| undefined` | 单独指定在 Row、Column 中的交叉轴对齐方式 |
 | `variables` | `setVariables()` | `Record<string, unknown> \| undefined` | JSON UI 变量（$name → 值） |
 | `anims` | `setAnims()` | `(string \| Anim)[] \| undefined` | 动画：Anim（编译时生成定义），或已有动画定义的引用（例如 '@my_ns.fade_in'） |
 
@@ -61,6 +65,7 @@ panel.add(
 | `clone()` | 深拷贝（子元素、状态面板、实例上引用的子元素都换成新副本；表达式是不可变的，共用） |
 | `remove(el: Element)` |  |
 | `set(props: Record<string, unknown>)` | 一次设置多项：`el.set({ size: Size.full(), layer: 2, color: Color.WHITE })` |
+| `setRect(x: LengthLike, y: LengthLike, width: LengthLike, height: LengthLike)` | 以父控件左上角为原点，设置左上角位置和尺寸 |
 | `setWidth(w: LengthLike)` |  |
 | `setHeight(h: LengthLike)` |  |
 | `setPlacement(from: AnchorValue, to: AnchorValue)` | 分别指定父控件上的点（from）与自身上的点（to）：例如 from 右上、to 左上 = 贴在父控件右边外侧 |

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Image, Page, Texture, defineUI } from 'bedrock-cui'
+import { Button, Image, Label, Page, Texture, defineUI } from 'bedrock-cui'
 import { CuiApp, useSapdon } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 
@@ -78,4 +78,41 @@ test('缺少解析器、槽号不一致、越界或重名均拒绝输出', () =>
     assert.throws(() => app.compileNetease({ ...options, pocket: [page('extra')] }), /缺少对应/)
     app.addScreen(page('second'))
     assert.throws(() => app.compileNetease({ ...options, moduleName: () => 'same' }), /重名/)
+})
+
+test('同页 pocket 共用 props 和动作，独立入口、配置和 SAPDon 输出一致', () => {
+    const classic = page(), touch = page('sample', 28)
+    const dual = defineUI({ id: classic.id, actions: ['pick'], page: classic.options.page, pocket: touch.options.page })
+    const direct = compileNeteaseScreen(dual)
+    const options = { scriptDir: 'demo' }
+    const config = { namespace: 'demo', screens: [dual], netease: options }
+    const paired = new CuiApp('demo').addScreen(classic).compileNetease({ ...options, pocket: [touch] })
+    assert.deepEqual(CuiApp.fromConfig(config).compileNetease(), paired)
+    assert.deepEqual(direct.json, paired.ui['ui/sample.json'])
+    assert.equal(direct.python, paired.python['demo/sample.py'])
+    assert.deepEqual(dual.build().manifest, classic.build().manifest)
+    const { api, submit } = fixture()
+    useSapdon(config, api)
+    assert.deepEqual(JSON.parse(submit().files.find(f => f.name === 'sample' && f.ext === 'json').data), direct.json)
+    assert.throws(() => compileNeteaseScreen(dual, { pocket: touch }), /重复指定/)
+})
+
+test('双布局绑定诊断指出按钮路径、槽号和不同的属性', () => {
+    const draw = n => ({ pick }) => new Page().setName('tray').add(
+        new Button().setName('cell').onClick(pick, n).setSize(20, 20))
+    const dual = defineUI({ id: 'cui_ui:tray', actions: ['pick'], page: draw(12), pocket: draw(13) })
+    assert.throws(() => compileNeteaseScreen(dual), /不一致.*pick\(12\).*tray\/cell.*pick\(13\)/)
+    const field = type => defineUI({ id: 'cui_ui:tray', props: { count: { type } }, page: () => new Page() })
+    assert.throws(() => compileNeteaseScreen(field(Number), { pocket: field(Boolean) }), /count.*Number.*Boolean/)
+})
+
+test('按属性名匹配绑定，允许声明顺序不同，拒绝缺少的图标通道', () => {
+    const props = { title: { type: String }, count: { type: Number } }
+    const view = ({ title }) => new Page().add(new Label(title).setSize(60, 12))
+    const screen = (fields, page) => defineUI({ id: 'cui_ui:fields', props: fields, page })
+    const classic = screen(props, view)
+    const reversed = screen({ count: props.count, title: props.title }, view)
+    assert.equal(compileNeteaseScreen(classic, { pocket: reversed }).python, compileNeteaseScreen(classic).python)
+    const withIcon = screen(props, ({ title }) => new Page().add(new Image(title.icon).setSize(12, 12)))
+    assert.throws(() => compileNeteaseScreen(withIcon, { pocket: reversed }), /字段绑定不一致.*prop_icon_single_title.*携带版 缺少/)
 })

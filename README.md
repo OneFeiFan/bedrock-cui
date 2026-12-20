@@ -10,17 +10,22 @@
 
 > An object-oriented UI framework for Minecraft Bedrock JSON UI, with a pixel-accurate browser preview, build-time lint and a runtime for server forms. Documentation is in Chinese.
 
-- **对象式的界面描述**：控件即对象，属性有类型，不需要手写 JSON UI。
-- **与游戏一致的预览**：字形、字宽、折行与叠放顺序，均与 PC 及安卓设备的实际显示核对过。
-- **构建时的静态检查**：文字越界、被图片遮挡、只在手机上出现的折行问题等，给出控件路径与偏差的像素数。
-- **界面文件**：一个界面的数据、逻辑与页面写在一个文件中；单页、多页、选项卡是同一种写法，按钮用 `onClick()` 绑定方法，跳转只需说明去哪一页，鼠标不动也能连续点击与翻页。
-- **客户端动画**：透明度、位置、尺寸、裁剪比例的动画由游戏客户端播放。
-- **客户端拖动**：`Draggable` 编译为原生拖动容器，浏览器预览支持鼠标与触屏操作。
-- **与 sapdon 配合**：新建或接入 [sapdon](https://github.com/Meteage/sapdon) 项目，清单、UUID 与打包由 sapdon 负责。
+用 `defineUI` 定义页面，用 `props` 和 `actions` 约定数据和点击参数。一个页面可以编译为国际版服务端表单或网易 ModSDK 画布。排版、选项卡和本地开关都用纯 JavaScript 编写。浏览器可预览布局并检查文字越界、遮挡和折行。
 
-网易中国版开发者可以从源码构建 [网易 ModSDK 界面](docs/guide/netease.md)。独立入口 `bedrock-cui/netease` 可生成 JSON UI 和客户端绑定，尚未发布到 npm。
+## 从示例开始
 
-[原生方块容器](docs/guide/container.md) 支持用同一份槽位布局生成国际版和网易版界面。可从源码运行[十五槽示例](examples/native_container/page.mjs)。
+本仓库包含尚未发布到 npm 的功能。在仓库根目录执行 `npm ci` 和 `npm run build`，进入下表任一示例目录后，运行 `node ../../bin/bedrock-cui.mjs dev`。
+
+| 想做什么 | 示例 | 开发手册 |
+|---|---|---|
+| 先在客户端选择材料，确认时才通知脚本 | [local_catalog](examples/local_catalog/cui.config.mjs) | [本地交互和数据更新](docs/guide/interaction.md) |
+| 让经典版和携带版共用物品格、进度和动作 | [shared_page](examples/shared_page/cui.config.mjs) | [两端如何共用页面](docs/guide/netease.md#和国际版共用页面) |
+| 做跨格、自动换行的方块图鉴 | [layout_gallery](examples/layout_gallery/cui.config.mjs) | [网格](docs/guide/components/grid.md)和[行列布局](docs/guide/components/row-column.md) |
+| 在配方文字里插入附加包图标 | [item_icons](examples/item_icons/cui.config.mjs) | [物品外观](docs/guide/components/item-renderer.md#显示附加包里的物品) |
+| 同时切换大图、行内图标和物品格 | [dynamic_icons](examples/dynamic_icons/cui.config.mjs) | [运行时切换图标](docs/guide/components/item-renderer.md#运行时切换图标) |
+| 让列表自动补位，在脚本中排版图文 | [live_recipe](examples/live_recipe/cui.config.mjs) | [Flow](docs/guide/components/grid.md#跳过空项) 和 [RichText](docs/guide/components/text.md#运行时图文) |
+
+浏览器用预览图或立方体占位，原生物品外观以游戏客户端为准。需要操作真实背包时，参考[原生方块容器](docs/guide/container.md)和[十五槽示例](examples/native_container/page.mjs)。已有项目可以通过 [SAPDon](docs/guide/sapdon.md) 接入两端构建。
 
 ## 快速开始
 
@@ -60,7 +65,7 @@ export default defineUI({
 })
 ```
 
-多页与选项卡写法相同：在页面中放一个 `Router`（服务端切换）或 `Tabs`（客户端切换），用 `Link`、`Back`、`Next` 等元素跳转。
+想在当前界面切换内容，用 `Tabs` 和 `Link`。国际版需要脚本记录翻页历史时，用 `Router` 和 `Back`。
 
 行为包脚本只决定什么时候打开：
 

@@ -377,10 +377,16 @@ test('深层响应式：state 中数组的 push、嵌套对象的修改都触发
     assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|史蒂夫：2 件')
     holder.ctx.bag.items[0] = '金苹果'; holder.ctx.bag.extra = { n: 1 }; holder.ctx.bag.extra.n = 2
     await tick()
+    assert.equal(platform.log.filter((l) => l.startsWith('close')).length, 1, '物品变了，页面只显示数量，数量相同不重开')
+    assert.equal(holder.ctx.bag.items[0], '金苹果')
+    assert.equal(holder.ctx.bag.extra.n, 2)
+    holder.ctx.bag.items.push('饼干'); holder.ctx.bag.items.push('蛋糕')
+    await tick()
     assert.equal(platform.log.filter((l) => l.startsWith('close')).length, 2, '同一刻的多次深层修改只刷新一次')
+    assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|史蒂夫：4 件')
     await click('pick')
     assert.equal(calls[0], 'string', 'this.mc 来自平台')
-    assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|史蒂夫：3 件')
+    assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|史蒂夫：5 件')
     await click('__close')
     assert.ok(!screen.isOpen(P)); assert.ok(calls.includes('onClose'))
 })
@@ -657,4 +663,18 @@ test('跨端动作经国际版表单回到同一玩家，重新打开后使用�
     assert.equal(updated[first.index].text, first.tag+'3')
     assert.ok(!updated[second.index].text.includes(second.tag))
     screen.close(P)
+})
+
+test('列表超出通道数时每次打开只提示一次，仍按固定槽号显示', async t => {
+    const { screen, click, platform } = setup({
+        id: 'cui_ui:limited', actions: ['again'],
+        props: { goods: { type: Array, max: 1 } },
+        page: ({ goods, again }) => new Page().add(new Label(goods[0]), new Button().onClick(again)),
+    })
+    const warn = t.mock.method(console, 'warn', () => {})
+    screen.open(P, { goods: ['苹果', '梨'] })
+    await click('again')
+    assert.equal(warn.mock.calls.length, 1)
+    assert.match(warn.mock.calls[0].arguments[0], /limited.*goods.*2.*1/)
+    assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|苹果')
 })

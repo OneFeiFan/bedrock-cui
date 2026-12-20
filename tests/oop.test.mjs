@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    Align, Anchor, Color, Column, compileNamespace, finalize, findBox, Image, Insets, Justify, Label, layout, Length,
+    Align, Anchor, Button, ButtonStyle, Color, Column, compileNamespace, finalize, findBox, Image, Insets, Justify, Label, layout, Length,
     Panel, Row, Size, Texture, TextStyle, Toggle, Vec2,
 } from '../dist/index.js'
 
@@ -168,4 +168,19 @@ test('静态检查 flex-overflow：Column 的内容在小屏上放不下 → 警
     assert.deepEqual(bad.map((i) => i.rule), ['flex-overflow'])
     assert.match(bad[0].message, /240×135/)
     assert.deepEqual(compileNamespace('t', { root: make(Scroll) }).issues, [])
+})
+
+test('setRect 等同左上角定位；按钮样式可重复设置，实例与内容互不影响', () => {
+    const style = new ButtonStyle({ default: 'textures/a', hover: 'textures/b' })
+    const a = new Button().setPlacement(Anchor.CENTER, Anchor.TOP_RIGHT).setRect(2, 3, 40, 18)
+    const label = new Label('A')
+    a.default.add(label)
+    a.setStyle(style).setStyle(style)
+    const b = new Button().setStyle(style)
+    assert.deepEqual(a.props, new Button().setAnchor(Anchor.TOP_LEFT).setOffset(2, 3).setSize(40, 18).props)
+    assert.equal(a.default.children.length, 2)
+    assert.equal(a.default.children[1], label)
+    assert.notEqual(a.default.children[0], b.default.children[0])
+    assert.equal(a.pressed.children[0].texture.path, 'textures/b')
+    assert.equal(b.default.children[0].parent, b.default)
 })

@@ -74,6 +74,8 @@ export interface Box {
     /** 能否交互（按钮 / 开关；禁用的不参与鼠标判定） */
     enabled?: boolean
     scope: Scope
+    /** 物品渲染器实际读取的 idAux */
+    itemIdAux?: number
     // image
     texture?: string
     /** 非九宫格图集上的取样区域，单位为贴图像素。 */
@@ -129,12 +131,12 @@ class Engine {
     }
 
     /** 当前显示的状态名（按钮：default / hover / pressed；开关：unchecked / checked / *_hover，悬停态没内容时用普通态） */
-    slotName(n: RNode): string | undefined {
+    slotName(n: RNode, scope: Scope): string | undefined {
         if (!n.slots) return undefined
         const mouse = this.env.buttonState?.(n.path) ?? 'default'
         if (n.type === 'button') return mouse === 'default' || n.slots[mouse]?.length ? mouse : 'default'
         if (n.type === 'toggle') {
-            if (!this.enabled(n)) return n.props.lockedVisible === false ? '__locked_empty' : (this.env.toggleChecked?.(n) ? 'checked' : 'unchecked')
+            if (!this.enabled(n, scope)) return n.props.lockedVisible === false ? '__locked_empty' : (this.env.toggleChecked?.(n) ? 'checked' : 'unchecked')
             const base = this.env.toggleChecked?.(n) ? 'checked' : 'unchecked'
             return mouse !== 'default' && n.slots[`${base}_hover`]?.length ? `${base}_hover` : base
         }
@@ -142,15 +144,15 @@ class Engine {
     }
 
     /** 能否交互（按钮 / 开关） */
-    enabled(n: RNode, scope: Scope = {}): boolean {
+    enabled(n: RNode, scope: Scope): boolean {
         const v = n.props.enabled
         if (v === undefined) return true
         return isExpr(v) ? asBool(evalExpr(v, this.evalEnv(scope))) : Boolean(v)
     }
 
     /** 子控件（含按钮 / 开关当前状态的子树） */
-    kids(n: RNode): RNode[] {
-        const st = this.slotName(n)
+    kids(n: RNode, scope: Scope): RNode[] {
+        const st = this.slotName(n, scope)
         return st ? [...(n.slots![st] ?? []), ...n.children] : n.children
     }
 
@@ -213,7 +215,7 @@ class Engine {
     /** 子控件的范围：[总宽, 总高, 最大宽, 最大高]（stack 沿方向求和） */
     private extent(n: RNode, w: number, h: number, scope: Scope): [number, number, number, number] {
         const s = this.childScope(n, scope)
-        const kids = this.kids(n).filter((c) => this.visible(c, s))
+        const kids = this.kids(n, scope).filter((c) => this.visible(c, s))
         const sizes = kids.map((c) => this.size(c, w, h, s))
         const maxW = Math.max(0, ...sizes.map((z) => z[0])), maxH = Math.max(0, ...sizes.map((z) => z[1]))
         if (n.type === 'stack') {
@@ -270,6 +272,7 @@ class Engine {
         if (n.type === 'button' || n.type === 'toggle' || n.type === 'draggable') box.enabled = this.enabled(n, scope)
         const childClip = n.props.clip || n.type === 'scroll' ? intersect(clip, rect) : clip
         const s = this.childScope(n, scope)
+        if (n.type === 'item_renderer') box.itemIdAux = Number(this.value(n.props.itemIdAux, scope, 0))
         if (n.type === 'image') {
             const tex = String(this.value(n.props.texture, scope, ''))
             const info = this.env.textures?.(tex) ?? Texture.info(tex)
@@ -302,8 +305,8 @@ class Engine {
             box.lines = measureText(this.labelText(n, scope), n.props.fontScale ?? 1, sw.kind === 'default' ? Infinity : rect.w).lines
         }
         // 子控件
-        const kids = this.kids(n)
-        const stateOf = (c: RNode) => (n.slots && !n.children.includes(c) ? this.slotName(n) : undefined)
+        const kids = this.kids(n, scope)
+        const stateOf = (c: RNode) => (n.slots && !n.children.includes(c) ? this.slotName(n, scope) : undefined)
         if (n.type === 'stack') {
             const vertical = (n.props.orientation ?? 'vertical') === 'vertical'
             const visibleKids = kids.filter((c) => this.visible(c, s))
@@ -403,6 +406,7 @@ export function drawOrder(boxes: Box[]): Box[] {
 /** 绘制批次：文字一批；图片按贴图分批；其它控件不画东西 */
 export function batchKey(b: Box): string | undefined {
     if (b.node.type === 'label') return 'text'
+    if (b.node.type === 'item_renderer') return 'item_renderer'
     if (b.node.type === 'image') return `image:${b.texture ?? ''}`
     return undefined
 }

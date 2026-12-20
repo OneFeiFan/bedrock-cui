@@ -18,6 +18,8 @@ import { screenOf, type CuiConfig, type NeteaseOptions } from '../core/config.js
 import { compileCanvas, registerCanvas, type NeteaseBundle } from './netease.js'
 import { Screen, type ScreenManifest } from '../core/screen.js'
 import { encodePng, renderGlyphSheet, textureInfoFrom } from './tools.js'
+import { compactControls } from './compact.js'
+import { itemAssets } from './items.js'
 import { SOLID_TEXTURE } from '../core/values.js'
 
 /** 编译结果 */
@@ -28,8 +30,7 @@ export interface CuiCompiled {
     paging: Record<string, ServerPaging>
     /** defineUI 定义的界面：界面 id → 清单（名字与按钮序号的对应，附翻页路由表） */
     screens: Record<string, ScreenManifest & { paging?: ServerPaging }>
-    /** 计时 HUD 的协议与槽位清单 */
-    /** 字形图：[资源包里的路径, PNG] */
+    /** 自动生成的字形、方块图标和纯色贴图，每项为 [资源包路径, PNG] */
     glyphs: [string, Uint8Array][]
     issues: LintIssue[]
 }
@@ -87,6 +88,9 @@ export class CuiApp {
     private readonly panels: ServerPanel[] = []
     private readonly pages: Screen[] = []
     private netease?: NeteaseOptions
+    private items?: CuiConfig['items']
+    private compact = false
+    private roots: string[] = []
     private textures?: (texture: string) => TextureInfo | undefined
     private readonly sheets: { sheet: GlyphSheet, resolve: (texture: string) => string }[] = []
 
@@ -107,6 +111,8 @@ export class CuiApp {
     static fromConfig(config: CuiConfig, root = process.cwd()): CuiApp {
         const app = new CuiApp(config.namespace)
         app.netease = config.netease
+        app.items = config.items
+        app.compact = config.compact ?? false
         if (Array.isArray(config.screens)) for (const s of config.screens) app.addScreen(s)
         else for (const [panelId, s] of Object.entries(config.screens)) {
             if (s instanceof Screen) {
@@ -133,6 +139,7 @@ export class CuiApp {
     /** 登记独立计时 HUD */
     /** 贴图信息（尺寸、九宫格；静态检查与预览用）：函数，或资源包目录列表（读 PNG 尺寸与 .json） */
     setTextures(textures: ((texture: string) => TextureInfo | undefined) | string[]): this {
+        if (Array.isArray(textures)) this.roots = textures
         this.textures = Array.isArray(textures) ? textureInfoFrom(textures) : textures
         return this
     }
@@ -153,7 +160,10 @@ export class CuiApp {
             if (i >= 0) (parent.children as Element[]).splice(i, 1)
             p.content.parent = undefined
         }
-        const { files, issues } = this.panels.length ? serverForm({ namespace: this.namespace, panels: this.panels, textures: this.textures }) : { files: {} as Record<string, unknown>, issues: [] as LintIssue[] }
+        const { images, resolveItem } = itemAssets(this.items, this.roots)
+        const { files, issues } = serverForm({ namespace: this.namespace, panels: this.panels, resolveItem,
+            textures: key => images.has(key) ? { size: [64, 64] } : this.textures?.(key) })
+        if (this.compact) compactControls(files[`ui/${this.namespace}.json`] as Record<string, unknown>)
         const paging: Record<string, ServerPaging> = {}
         for (const p of this.panels) {
             const found: ServerPaging[] = []
@@ -171,9 +181,21 @@ export class CuiApp {
             if (g.issues.length) issues.push(...g.issues.map((message) => ({ rule: 'glyph-sheet', level: 'error' as const, path: g.file, message })))
             glyphs.push([g.file, g.png])
         }
+        // 运行时才知道具体名称。只在使用动态图标的页面挂载同一份外观表。
+        const screens: CuiCompiled['screens'] = {}
+        let items: ScreenManifest['items']
+        for (const [id, m] of this.manifests) {
+            const entry: CuiCompiled['screens'][string] = { ...m }
+            if (paging[id]) entry.paging = paging[id]
+            screens[id] = entry
+            if (this.items && m.data.some(d => d.kind === 'item' || d.itemList || d.slots.some(s => s.native || s.rich?.some(p => p.icons)))) {
+                items ??= Object.fromEntries(Object.keys(this.items).map(name => [name, resolveItem(name)!]))
+                entry.items = items
+            }
+        }
+        for (const [key, png] of images) glyphs.push([key + '.png', png])
         // 内置纯白贴图：界面用到时才写进资源包
         if (JSON.stringify(files).includes(SOLID_TEXTURE)) glyphs.push([`${SOLID_TEXTURE}.png`, new Uint8Array(encodePng(2, 2, new Uint8Array(16).fill(255)))])
-        const screens = Object.fromEntries([...this.manifests].map(([id, m]) => [id, paging[id] ? { ...m, paging: paging[id] } : m]))
         return { files: files as Record<string, object>, paging, screens, glyphs, issues }
     }
 
@@ -193,11 +215,15 @@ export class CuiApp {
 
     /** cui.generated.js 的内容：界面 id → 翻页路由表。runtimeType = JSDoc 里 ServerPaging 类型的来源 */
     private generatedModule(paging: Record<string, ServerPaging>, runtimeType: string, screens: CuiCompiled['screens'] = {}): string {
+        const dynamic = Object.keys(screens).filter(id => screens[id].items)
+        const manifests = Object.fromEntries(Object.entries(screens).map(([id, { items, ...rest }]) => [id, rest]))
+        const catalog = dynamic.length ? `const items = ${JSON.stringify(screens[dynamic[0]].items, null, 2)}\n` +
+            dynamic.map(id => `screens[${JSON.stringify(id)}].items = items\n`).join('') : ''
         return `// 由 bedrock-cui 生成，请勿手改（每次构建覆盖）\n` +
             `/** 界面 id → 翻页路由表（new ServerPagesForm(paging[界面 id])） @type {Record<string, import('${runtimeType}').ServerPaging>} */\n` +
             `export const paging = ${JSON.stringify(paging, null, 2)}\n` +
             `/** defineUI 定义的界面：界面 id → 清单（名字与按钮序号的对应） @type {Record<string, import('bedrock-cui').ScreenManifest & { paging?: import('${runtimeType}').ServerPaging }>} */\n` +
-            `export const screens = ${JSON.stringify(screens, null, 2)}\n` +
+            `export const screens = ${JSON.stringify(manifests, null, 2)}\n` + catalog +
             (Object.keys(screens).length ? `// 登记清单：之后界面的 open() / close() 可用\nimport { registerScreens } from 'bedrock-cui/runtime/screens'\nregisterScreens(screens)\n` : '')
     }
 
@@ -278,5 +304,7 @@ export class CuiApp {
  *   registry.submit()
  */
 export function useSapdon(config: CuiConfig, sapdon: SapdonCore, root = process.cwd()): CuiApp {
-    return CuiApp.fromConfig(config, root).useSapdon(sapdon, { scriptsDir: path.resolve(root, config.scripts ?? 'scripts') })
+    return CuiApp.fromConfig(config, root).useSapdon(sapdon, {
+        scriptsDir: path.resolve(root, config.scripts ?? 'scripts'), resDir: path.resolve(root, 'res'),
+    })
 }

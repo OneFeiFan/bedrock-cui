@@ -7,12 +7,12 @@
 每种控件对应一个类。用 `new` 创建控件时，构造函数只接收必需的参数，例如文字的内容、图片的路径：
 
 ```js
-import { Image, Label, Panel, Stack } from 'bedrock-cui'
+import { Column, Image, Label, Panel } from 'bedrock-cui'
 
 const panel = new Panel()                                 // 容器，本身没有外观
 const title = new Label('物品图鉴')                        // 文字
 const icon = new Image('textures/items/diamond')          // 图片
-const list = new Stack('vertical')                        // 让子控件纵向依次排列
+const list = new Column()                                 // 让子控件纵向依次排列
 ```
 
 常用的控件如下：
@@ -23,13 +23,18 @@ const list = new Stack('vertical')                        // 让子控件纵向�
 | `Image` | 图片，支持九宫格（见[图片与贴图](images.md)）。 |
 | `Label` | 一段文字，由游戏折行。 |
 | `Paragraph` | 一段较长的文字，按给定宽度折行（见[文字](text.md)）。 |
-| `Stack` | 子控件沿一个方向依次排列。 |
-| `Row`、`Column` | 弹性布局：间距、对齐、伸展。 |
-| `Grid` | 网格。 |
+| [`Row`、`Column`](components/row-column.md) | 横排、竖排、间距、对齐与伸展。固定宽度的横排还可换行。 |
+| [`Flow`](components/grid.md#跳过空项) | 列表跳过空项，按列数换行。 |
+| [`RichText`](components/text.md#运行时图文) | 国际版在运行时排版含图标的文字。 |
+| [`Grid`](components/grid.md) | 等分行列，支持自动补行、跨格和指定位置。 |
+| [`ItemRenderer`](components/item-renderer.md) | 在普通页面中显示游戏物品外观。 |
+| [`ItemCell`](components/button.md#物品按钮) | 用贴图和文字显示可点击的物品格。 |
 | `Scroll` | 内容超出时可滚动的区域（见[滚动](scroll.md)）。 |
 | `Button`、`Toggle` | 按钮（见[逻辑](logic.md#按钮与方法)）与开关（见[选项卡](tabs.md#单个开关toggle)）。 |
 | `Page`、`Router`、`Tabs`、`Link`、`Close` 等 | 界面文件中的页面、页面组与跳转（见[界面文件](screens.md#页面函数)、[页面](pages.md)、[选项卡](tabs.md)，关闭见[逻辑](logic.md#生命周期)）。 |
 | `ProgressBar` | 随计时器前进的进度条（见[计时显示](timers.md)）。 |
+
+需要直接控制原生 `stack_panel` 的子控件层级时，见 [Stack](components/stack.md)。需要移动、拆分物品时，见[原生容器](container.md)。
 
 ## 设置属性
 

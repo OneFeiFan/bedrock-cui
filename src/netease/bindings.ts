@@ -1,4 +1,5 @@
 import { ref, type Expr } from '../core/expr.js'
+import type { PropSpec } from '../core/screen.js'
 
 const types = {
     string: ['BF_BindString', "''"],
@@ -32,24 +33,62 @@ class CuiScreen(ScreenNode):
     def __init__(self, namespace, name, param):
         self._cui_values = {}
         self._cui_rows = {}
+        self._cui_ranks = {}
         ScreenNode.__init__(self, namespace, name, param)
 
     def SetCuiData(self, values=None, rows=None):
         if values is not None:
             self._cui_values = dict(values)
+            self._cui_ranks.clear()
         if rows is not None:
             self._cui_rows = {k: [dict(row) for row in v] for k, v in rows.items()}
 
-    def _cui_prop(self, name, index, part):
+    def PatchCuiData(self, values=None, rows=None):
+        if values:
+            self._cui_values.update(values)
+            for name in values:
+                self._cui_ranks.pop(name, None)
+        if rows:
+            self._cui_rows.update({k: [dict(row) for row in v] for k, v in rows.items()})
+
+    def _cui_value(self, name, index):
         value = self._cui_values.get(name, _DEFAULTS.get(name))
         if index is not None:
             value = value[index] if isinstance(value, (list, tuple)) and index < len(value) else None
+        return value
+
+    def _cui_prop(self, name, index, part):
+        value = self._cui_value(name, index)
+        if part == 'rank':
+            if name not in self._cui_ranks:
+                items = self._cui_value(name, None)
+                ranks = {}
+                if isinstance(items, (list, tuple)):
+                    for i in range(len(items)):
+                        if self._cui_prop(name, i, 'present'):
+                            ranks[i] = len(ranks)
+                self._cui_ranks[name] = ranks
+            return self._cui_ranks[name].get(index, -1)
         if part == 'present':
             return value is not None and value is not False and value != ''
         if part == 'icon':
-            return value.get('icon', '') if isinstance(value, dict) else ''
+            icon = value.get('icon', '') if isinstance(value, dict) else value
+            if not isinstance(value, dict) and isinstance(icon, (str, unicode)) and '/' not in icon:
+                return ''
+            if not isinstance(icon, (str, unicode)) or ':' in icon or icon.lstrip('-').isdigit():
+                return ''
+            return icon.encode('utf-8') if isinstance(icon, unicode) else icon
         if isinstance(value, dict):
             value = value.get('text', '')
+        elif part == 'caption':
+            if not isinstance(value, (str, unicode)) or ':' in value or '/' in value or value.lstrip('-').isdigit():
+                return ''
+        if part == 'idAux':
+            try:
+                n = int(value)
+                return n if -2147483648 <= n <= 2147483647 else 0
+            except (TypeError, ValueError, OverflowError):
+                return 0
         if part == 'number':
             try:
                 return float(value)
@@ -63,22 +102,114 @@ class CuiScreen(ScreenNode):
         pass
 `
 
+type Operand = number | { name: string, index?: number }
+type Press = { name: string, args: unknown[], path: string, index: number, id: string }
+
+// 比较生成的 JSON 结构，保留数组顺序，忽略对象属性的声明顺序。
+export function jsonKey(value: unknown): string {
+    return JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v)
+}
+
+// 与 progressPermille 一样先限制范围，再四舍五入。Python 2 的常量相除须显式使用浮点数。
+const progressHelper = `
+    def _cui_progress(self, value, maximum):
+        if not maximum > 0 or not value > 0:
+            return 0
+        if value >= maximum:
+            return 1000
+        return int(float(value) / maximum * 1000 + 0.5)
+`
+
+// 每个画布实例独立查询本次加载的物品，避免把上一个世界的编号带进来。
+const itemHelper = `
+    def _cui_item(self, name):
+        if not hasattr(self, '_cui_items'):
+            self._cui_items = {}
+        if name not in self._cui_items:
+            component = clientApi.GetEngineCompFactory().CreateItem(clientApi.GetLevelId())
+            info = component.GetItemBasicInfo(name, 0, False)
+            self._cui_items[name] = (info or {}).get('id_aux') or 0
+        return self._cui_items[name]
+`
+
+const dynamicItemHelper = `
+    def _cui_item_id(self, name, index):
+        value = self._cui_value(name, index)
+        if isinstance(value, dict):
+            value = value.get('icon')
+        if isinstance(value, (str, unicode)):
+            if ':' in value:
+                return self._cui_item(value)
+            if not value.lstrip('-').isdigit():
+                return 0
+        if value is None or isinstance(value, bool):
+            return 0
+        try:
+            n = int(value)
+            return n if -2147483648 <= n <= 2147483647 and (isinstance(value, (str, unicode)) or n == value) else 0
+        except (TypeError, ValueError, OverflowError):
+            return 0
+`
+
 /** 每个画布一组绑定。JSON 的名称和客户端装饰器从同一组声明生成。 */
 export class ViewBindings {
     private readonly methods = new Map<string, string>()
     readonly actions = new Set<string>()
-    constructor(private readonly namespace: string) {}
+    private readonly itemNames: Map<string, number>
+    constructor(private readonly namespace: string, private readonly classic?: ViewBindings) {
+        this.itemNames = classic?.itemNames ?? new Map()
+    }
+
+    // 两个布局可有不同的装饰图标。共同编号，在检查完数据通道后统一生成方法。
+    item(name: string): Expr {
+        const i = this.itemNames.get(name) ?? this.itemNames.size
+        this.itemNames.set(name, i)
+        return ref('#' + this.namespace + '_item_' + i)
+    }
 
     private defaults: Record<string, unknown> = Object.create(null)
-    private readonly events = new Map<string, string>()
+    private readonly events = new Map<string, Press>()
 
-    event(name: string, args: unknown[]): string {
-        const key = JSON.stringify([name, args])
+    private readonly declarations = new Map<string, string>()
+
+    declare(name: string, { type, of, max }: PropSpec, fallback: unknown) {
+        const kind = type === Array ? `Array<${(of ?? String).name}>[${max}]` : type.name
+        this.declarations.set(name, kind + ' ' + jsonKey(fallback))
+        this.defaults[name] = fallback
+    }
+
+    // 按动作和参数复用经典版编号，布局可以调换顺序，但不能缺项或更换槽号。
+    checkPocket(other: ViewBindings) {
+        const fail = (what: string, a?: string, b?: string) => {
+            throw new Error(`cui_ui:${this.namespace} 的${what}不一致。经典版 ${a ?? '缺少'}，携带版 ${b ?? '缺少'}`)
+        }
+        const describe = (press?: Press) =>
+            press && press.name + '(' + press.args.map(a => JSON.stringify(a)).join(', ') + ') @ ' + press.path
+        const missing = (a: ViewBindings, b: ViewBindings) => {
+            for (const [key, press] of a.events) if (!b.events.has(key)) return press
+        }
+        const a = missing(this, other), b = missing(other, this)
+        if (a || b) fail('动作 press_' + (a ?? b)!.index, describe(a), describe(b))
+        for (const name of new Set([...this.declarations.keys(), ...other.declarations.keys()])) {
+            const a = this.declarations.get(name), b = other.declarations.get(name)
+            if (a !== b) fail('属性 ' + name, a, b)
+        }
+        for (const key of new Set([...this.methods.keys(), ...other.methods.keys()])) {
+            if (this.methods.has(key) !== other.methods.has(key)) {
+                fail('字段绑定', this.methods.has(key) ? key : undefined, other.methods.has(key) ? key : undefined)
+            }
+        }
+    }
+
+    event(name: string, args: unknown[], path: string): string {
+        const key = jsonKey([name, args])
         const previous = this.events.get(key)
-        if (previous) return previous
-        const fn = 'press_' + this.events.size
+        if (previous) return previous.id
+        const index = this.classic?.events.get(key)?.index ?? (this.classic?.events.size ?? 0) + this.events.size
+        const fn = 'press_' + index
         const id = '#' + this.namespace + '_' + fn
-        this.events.set(key,id)
+        this.events.set(key, { name, args, path, index, id })
         this.actions.add(id)
         this.methods.set(id, `    @ViewBinder.binding(ViewBinder.BF_ButtonClickUp, '${id}')
     def _${fn}(self, args):
@@ -87,11 +218,30 @@ export class ViewBindings {
         return id
     }
 
-    prop(name: string, part: 'text' | 'icon' | 'present' | 'number', index: number | undefined, fallback: unknown): Expr {
-        this.defaults[name] = fallback
-        const key = `prop_${part}_${index ?? 'single'}_${name}`
+    private dynamicItems = false
+
+    prop(name: string, part: 'text' | 'caption' | 'icon' | 'present' | 'number' | 'idAux' | 'itemId' | 'rank', index: number | undefined): Expr {
+        const key = `prop_${part === 'caption' ? 'text' : part}_${index ?? 'single'}_${name}`
+        if (part === 'itemId') {
+            this.dynamicItems = true
+            return this.bind(key, 'int', `self._cui_item_id('${name}', ${index ?? 'None'})`)
+        }
         const read = `self._cui_prop('${name}', ${index ?? 'None'}, '${part}')`
-        return this.bind(key, part === 'present' ? 'bool' : part === 'number' ? 'float' : 'string', read)
+        return this.bind(key, part === 'present' ? 'bool' : part === 'number' ? 'float' : part === 'idAux' || part === 'rank' ? 'int' : 'string', read)
+    }
+
+    private readonly progressIds = new Map<string, string>()
+
+    progress(value: Operand, max: Operand): Expr {
+        const read = (v: Operand) => typeof v === 'number' ? String(v)
+            : `self._cui_prop('${v.name}', ${v.index ?? 'None'}, 'number')`
+        const describe = (v: Operand) => typeof v === 'number' ? v : v.name + (v.index === undefined ? '' : '[' + v.index + ']')
+        const pair = [value, max].map(describe).join(' / ')
+        const key = this.progressIds.get(pair) ?? this.classic?.progressIds.get(pair)
+            ?? 'progress_' + ((this.classic?.progressIds.size ?? 0) + this.progressIds.size)
+        this.progressIds.set(pair, key)
+        this.declarations.set('#' + key, pair)
+        return this.bind(key, 'int', `self._cui_progress(${read(value)}, ${read(max)})`)
     }
 
     action(name: string): string {
@@ -138,6 +288,10 @@ export class ViewBindings {
     }
 
     emit(): string {
-        return baseClass + '\n' + [...this.methods.values()].join('\n') + `\n\n_DEFAULTS = json.loads(${literal(this.defaults)})\nSCREEN_DEF = '${this.namespace}.main'\n`
+        for (const [name, i] of this.itemNames) {
+            this.bind('item_' + i, 'int', 'self._cui_item(' + JSON.stringify(name) + ')')
+        }
+        return baseClass + (this.itemNames.size || this.dynamicItems ? itemHelper : '') +
+            (this.dynamicItems ? dynamicItemHelper : '') + (this.progressIds.size ? progressHelper : '') + '\n' + [...this.methods.values()].join('\n') + `\n\n_DEFAULTS = json.loads(${literal(this.defaults)})\nSCREEN_DEF = '${this.namespace}.main'\n`
     }
 }

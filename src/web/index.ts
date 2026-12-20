@@ -6,6 +6,7 @@
  *     · 交互：按层级与裁剪判断按钮；鼠标 / 触摸可拖动原生 Draggable，位移只保留在客户端
  *     · 贴图：像素风缩放；九宫格用 border-image；keep_ratio 按引擎算出的实际绘制矩形画
  */
+import { ITEM_PLACEHOLDER } from '../components/itemRenderer.js'
 import { finalize, Panel, type Element } from '../core/element.js'
 import { asBool, evalExpr, isExpr } from '../core/expr.js'
 import { walk, type RNode } from '../core/node.js'
@@ -60,6 +61,8 @@ export interface Preview {
     outlines: Signal<boolean>
     /** 当前排版结果（测试 / 调试用） */
     boxes(): Box[]
+    /** 按界面像素坐标查找命中的可见控件及祖先，从最内层开始 */
+    inspectAt(x: number, y: number): Box[]
     issues(): LintIssue[]
     compiled(namespace?: string): Record<string, unknown>
     /** 清空开关状态（模拟服务端重新打开表单：开关回到初始状态）；start = 服务端分页按路由打开到的页（组 → 序号） */
@@ -191,7 +194,13 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     const tree = (): RNode[] => {
         nodes = finalize(rootEl())
         toggleByName = new Map()
-        walk(nodes, (n) => { if (n.type === 'toggle') toggleByName.set(n.name, n) })
+        walk(nodes, (n) => {
+            if (n.type === 'toggle') toggleByName.set(n.name, n)
+            if (n.type === 'item_renderer' && n.props.itemName && textures[n.props.itemName]) {
+                n.type = 'image'
+                n.props.texture = n.props.itemName
+            }
+        })
         return nodes
     }
     const checked = (n: RNode): boolean => {
@@ -246,7 +255,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
      */
     const contentKey = (b: Box): string => {
         const n = b.node, t = textures[b.texture ?? '']
-        return JSON.stringify([n.type, b.texture ?? null, n.type === 'image' && !b.texture && isExpr(n.props.texture), n.props.color ?? null,
+        return JSON.stringify([n.type, n.props.itemName ?? null, b.itemIdAux ?? null, b.texture ?? null, n.type === 'image' && !b.texture && isExpr(n.props.texture), n.props.color ?? null,
             b.uv ?? null, b.nineslice ?? null, b.slice ?? null, t && b.nineslice !== undefined ? degenerate(b, t) : null,
             n.type === 'label' ? [b.lines ?? [], !!n.props.shadow, n.props.align ?? null, b.rect.w, n.props.fontScale ?? null, n.props.lineSpacing ?? null] : null])
     }
@@ -279,7 +288,13 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         const n = b.node
         const d = document.createElement('div')
         Object.assign(d.style, { position: 'absolute', pointerEvents: 'none' })
-        if (n.type === 'image') {
+        if (n.type === 'item_renderer') {
+            // 浏览器没有基岩版模型，保留大小与点击穿透，用同一枚立方体标明占位。
+            if (!b.itemIdAux && !n.props.itemName) return undefined
+            if (b.itemIdAux) d.dataset.itemIdAux = String(b.itemIdAux)
+            d.title = '物品占位 · ' + (n.props.itemName ?? 'idAux ' + b.itemIdAux)
+            d.innerHTML = ITEM_PLACEHOLDER
+        } else if (n.type === 'image') {
             const t = textures[b.texture ?? '']
             if (!b.texture && isExpr(n.props.texture)) {
                 d.style.display = 'none'       // 贴图来自绑定且为空（例如按钮没有图标）：游戏中隐藏
@@ -436,7 +451,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         let top: Box | undefined
         for (const b of order) {
             const type = b.node.type
-            if ((type === 'image' || type === 'label' || type === 'button' || type === 'toggle' || !!b.scroll || !!b.drag) && contains(b, x, y)) top = b
+            if ((type === 'image' || type === 'item_renderer' || type === 'label' || type === 'button' || type === 'toggle' || !!b.scroll || !!b.drag) && contains(b, x, y)) top = b
         }
         if (!top) return []
         return order.filter((b) => (b.node.path === top.node.path || top.node.path.startsWith(`${b.node.path}/`)) && contains(b, x, y))
@@ -572,6 +587,7 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
     return {
         formText, formButtons, formButtonIcons, title, outlines,
         boxes: () => current,
+        inspectAt: chainAt,
         issues: () => compileNamespace('preview', { root: rootEl() }, { textures: (p) => textures[p] }).issues,
         compiled: (ns = 'preview') => compileNamespace(ns, { root: rootEl() }, { textures: (p) => textures[p] }).json,
         resetToggles: (start?: Record<string, number>) => { groups.value = {}; flags.value = {}; startOf.value = start ?? {} },

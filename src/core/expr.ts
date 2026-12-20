@@ -289,11 +289,22 @@ export const asBool = (v: Value) => truthy(v)
 
 // ───────── 界面的 prop（defineUI 的 props）─────────
 
+/** @internal 只保存表达式，行内图标缓存无需持有页面、清单或平台回调。 */
+export interface ItemBinding { id: Expr, texture?: Expr }
+
 /** @internal 图片和可见性也支持直接传入属性。具体数据源由目标平台提供。 */
 export abstract class DataRef extends Expr {
     abstract get present(): Expr
     abstract get icon(): Expr
     abstract get number(): Expr
+    /** @internal 列表身份，仅在页面构建时比较。 */
+    _list?: object
+    /** @internal Flow 中有值项的排列序号。 */
+    abstract _flowIndex(index: number, length: number): Expr
+    /** @internal 国际版用表单数字，网易使用整数绑定以免丢失附加值。 */
+    get _itemBinding(): ItemBinding { return { id: this.number } }
+    /** @internal 由各端提供千分比绑定，数值和上限均可来自页面。 */
+    abstract _progress(value: number | DataRef, max: number | DataRef): Expr
 }
 
 /**
@@ -304,8 +315,26 @@ export abstract class DataRef extends Expr {
 export class PropRef extends DataRef {
     /** 定义 prop 时的默认值（组件据此得知例如计时器的总时长） */
     defaultValue?: unknown
+    /** @internal 为相同的富文本排版参数共用一段连续的按钮。 */
+    _bindRich?: (layout: import('../components/liveText.js').RichLayout) => number
+    /** @internal 在列表第一次用于 Flow 时分配位置。 */
+    _bindFlow?: (index: number, length: number) => Expr
+    _flowIndex(index: number, length: number): Expr {
+        if (!this._bindFlow) throw new Error('Flow 需要完整的页面列表')
+        return this._bindFlow(index, length)
+    }
+    /** @internal 图标按需使用额外的原生编号，原槽位仍可单独读取文字。 */
+    _bindItem?: () => Expr
+    override get _itemBinding(): ItemBinding {
+        return this._bindItem ? { id: this._bindItem(), texture: this.icon } : super._itemBinding
+    }
     /** @internal 由当前界面分配一个在脚本中换算为千分比的数据通道。 */
     _bindProgress?: (value: number | PropRef, max: number | PropRef) => PropRef
+    _progress(value: number | DataRef, max: number | DataRef): Expr {
+        if (!this._bindProgress || (typeof value !== 'number' && !(value instanceof PropRef)) ||
+            (typeof max !== 'number' && !(max instanceof PropRef))) throw new Error('ProgressBar 的数值参数应是数字或当前页面的数据')
+        return this._bindProgress(value, max).number
+    }
     constructor(readonly propName: string, readonly index: number, readonly tag: string) {
         super(ref('#form_button_text', { kind: 'collection', collection: 'form_buttons', index }).minus(tag).node)
     }

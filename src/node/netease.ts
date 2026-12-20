@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import path from 'node:path'
 import type { SapdonCore } from './app.js'
 import type { NeteaseOptions } from '../core/config.js'
@@ -26,7 +25,8 @@ export function compileCanvas(screens: readonly Screen[], options: NeteaseOption
     const bundle: NeteaseBundle = { ui: {}, python: {}, textures: {} }
     const claimed = new Set<string>()
     function compile(screen: Screen) {
-        const result = compileNeteaseScreen(screen)
+        const result = compileNeteaseScreen(screen, { pocket: variants.get(screen.id) })
+        variants.delete(screen.id)
         for (const issue of result.issues) {
             const message = [screen.id, issue.rule, issue.path, issue.message].join(' ')
             if (issue.level === 'error') throw new Error(message)
@@ -45,21 +45,6 @@ export function compileCanvas(screens: readonly Screen[], options: NeteaseOption
                 throw new Error('网易界面输出重名或占用保留文件 ' + path)
             }
             claimed.add(key)
-        }
-        const other = variants.get(screen.id)
-        if (other) {
-            const touch = compile(other)
-            const { controls: normal, ...base } = json.content as Record<string, unknown>
-            const { controls: small, ...rest } = touch.json.content as Record<string, unknown>
-            if (touch.python !== python || !normal || !small || !isDeepStrictEqual(base, rest)
-                || !isDeepStrictEqual({ ...json, content: null }, { ...touch.json, content: null })) {
-                throw new Error(screen.id + ' 的两种布局绑定或模板不一致')
-            }
-            json.content = { ...base, controls: [
-                { classic: { type: 'panel', ignored: '$pocket_screen', controls: normal } },
-                { pocket: { type: 'panel', ignored: '(not $pocket_screen)', controls: small } },
-            ] }
-            variants.delete(screen.id)
         }
         bundle.ui[resourcePath] = json
         bundle.python[script] = python

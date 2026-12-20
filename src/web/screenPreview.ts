@@ -5,6 +5,7 @@
 import type { Signal } from '../core/reactivity.js'
 import type { Screen, ScreenManifest } from '../core/screen.js'
 import type { ServerPaging } from '../core/serverPagesShared.js'
+import { batch } from '../core/reactivity.js'
 import { ScreenRuntime } from '../runtime/screenRuntime.js'
 
 /** 模拟的游戏对象：读取属性、调用函数、new 都返回新的模拟对象，调用写进日志 */
@@ -18,6 +19,8 @@ function mock(path: string, log: (msg: string) => void): any {
 }
 
 export interface ScreenPreviewOptions {
+    /** 第一次打开时传给界面的数据，未提供的字段沿用各自的默认值 */
+    props?: Record<string, unknown>
     manifest: ScreenManifest
     paging?: ServerPaging
     /** 预览的表单数据（显示时写入） */
@@ -27,10 +30,12 @@ export interface ScreenPreviewOptions {
     log(msg: string): void
     /** 每次显示时调用（动画从头播放，与游戏一致） */
     onShow?(): void
+    /** 原位更新时，收到变更的按钮序号。省略时仍通过 onShow 通知。 */
+    onPatch?(indices: number[]): void
 }
 
 /** 开始运行；返回 click(序号)：把预览中的点击交给运行时（被接收时返回 true），stop()：关闭界面、取消定时器 */
-export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { click(index: number): boolean, stop(): void } {
+export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { click(index: number): boolean, patch(props: Record<string, unknown>): boolean, stop(): void } {
     let pending: ((r: { canceled: boolean, selection?: number, cancelationReason?: string }) => void) | undefined
     const real = { id: 'preview', name: '玩家', sendMessage: (m: unknown) => o.log(`聊天栏：${String(m)}`) } as Record<string, unknown>
     const fake = mock('player', o.log)
@@ -42,6 +47,21 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
             o.formButtonIcons.value = spec.buttons.map((b) => b.icon ?? '')
             o.onShow?.()
             return new Promise((resolve) => { pending = resolve })
+        },
+        patch(_, changes, length) {
+            if (!pending) return false
+            const texts = o.formButtons.value.slice(0, length), icons = o.formButtonIcons.value.slice(0, length)
+            for (const b of changes) {
+                texts[b.index] = b.text
+                icons[b.index] = b.icon ?? ''
+            }
+            batch(() => {
+                if (texts.length !== o.formButtons.value.length || changes.some(b => texts[b.index] !== o.formButtons.value[b.index])) o.formButtons.value = texts
+                if (icons.length !== o.formButtonIcons.value.length || changes.some(b => icons[b.index] !== o.formButtonIcons.value[b.index])) o.formButtonIcons.value = icons
+            })
+            if (o.onPatch) o.onPatch(changes.map(b => b.index))
+            else o.onShow?.()
+            return true
         },
         // 原生点击已经结束当前表单；刷新和主动关闭才需要平台取消等待。
         close() {
@@ -56,12 +76,14 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
         schedule: (fn) => queueMicrotask(fn),
         interval: (fn, ticks) => { const h = setInterval(fn, ticks * 50); return () => clearInterval(h) },
         timeout: (fn, ticks) => { const h = setTimeout(fn, ticks * 50); return () => clearTimeout(h) },
+        warn: message => o.log(message),
         emitted: (_, event, args) => o.log(`发出事件「${event}」（${args.map(String).join('，')}）：游戏中交给脚本的 on('${event}') 处理`),
         mc: mock('mc', o.log),
     })
     rt.register({ [screen.id]: o.paging ? { ...o.manifest, paging: o.paging } : o.manifest })
-    rt.open(screen, player)
+    rt.open(screen, player, o.props)
     return {
+        patch(props) { return rt.patch(screen, player, props) },
         click(index) {
             if (!pending) return false
             const r = pending; pending = undefined

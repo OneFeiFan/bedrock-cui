@@ -12,7 +12,7 @@ export type RGB = [number, number, number]
 /** 客户端拖动方向；none 关闭拖动。 */
 export type DragDirection = 'both' | 'horizontal' | 'vertical' | 'none'
 
-export type Intrinsic = 'panel' | 'stack' | 'grid' | 'image' | 'label' | 'button' | 'toggle' | 'collection_item' | 'raw' | 'scroll' | 'draggable'
+export type Intrinsic = 'panel' | 'stack' | 'grid' | 'image' | 'item_renderer' | 'label' | 'button' | 'toggle' | 'collection_item' | 'raw' | 'scroll' | 'draggable'
 
 /** 快照节点：名字确定、只有内置控件 */
 export interface RNode {

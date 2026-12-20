@@ -28,6 +28,7 @@
 
 ### 界面内的交互
 
+- [本地交互和数据更新](interaction.md)
 - [选项卡](tabs.md)
 - [滚动](scroll.md)
 - [拖动](dragging.md)
@@ -64,13 +65,14 @@
 - [Panel](components/panel.md)
 - [Image](components/image.md)
 - [Label](components/label.md)
-- [Stack](components/stack.md)
-- [Row 与 Column](components/row-column.md)
-- [Grid](components/grid.md)
+- [Row 与 Column（含换行）](components/row-column.md)
+- [Grid（含跨格）](components/grid.md)
 - [Scroll](components/scroll.md)
 - [Draggable](components/draggable.md)
-- [Button](components/button.md)
+- [ItemRenderer](components/item-renderer.md)
+- [Button 与 ItemCell](components/button.md)
 - [Toggle](components/toggle.md)
+- [Stack（原生层级）](components/stack.md)
 - [Raw](components/raw.md)
 
 ### 组件

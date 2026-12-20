@@ -10,7 +10,7 @@
 import { Image, Panel, type Element } from '../core/element.js'
 import { Anim } from '../core/anim.js'
 import { Anchor, Color, Texture } from '../core/values.js'
-import { lit, PropRef, type Expr } from '../core/expr.js'
+import { DataRef, lit, PropRef, type Expr } from '../core/expr.js'
 import { progressPermille } from '../core/progress.js'
 import { Timer } from '../core/timer.js'
 
@@ -42,6 +42,7 @@ export class ProgressBar<T extends number | PropRef = PropRef> extends Panel {
     private built: Element[] = []
     private readonly progress: number | Expr
     private readonly running?: Expr
+    private readonly needsPixelParent: boolean = false
 
     constructor(readonly value: T, max?: number | PropRef) {
         super()
@@ -54,13 +55,10 @@ export class ProgressBar<T extends number | PropRef = PropRef> extends Panel {
             this.running = value.contains('R')
         } else {
             this.seconds = 0
-            const ref = value instanceof PropRef ? value : max instanceof PropRef ? max : undefined
-            if (ref) {
-                if (!ref._bindProgress) throw new Error('ProgressBar 的数值参数应是数字或当前页面的数据')
-                this.progress = ref._bindProgress(value, max).number
-            } else {
-                this.progress = progressPermille(value, max)
-            }
+            const ref = value instanceof DataRef ? value : max instanceof DataRef ? max : undefined
+            this.progress = ref ? ref._progress(value, max) : progressPermille(value, max)
+            // 表单的 PropRef 自带 1 像素宽的集合项。网易直接绑定，需显式提供同样的父控件。
+            this.needsPixelParent = !!ref && !(ref instanceof PropRef)
         }
         this.setClip(true)
     }
@@ -91,10 +89,10 @@ export class ProgressBar<T extends number | PropRef = PropRef> extends Panel {
         this.built = this.track ? [new Image(Texture.SOLID).setColor(this.track).setSize(W, H).setAnchor(Anchor.TOP_LEFT)] : []
         layers.forEach(([color, d], i) => {
             if (d >= W) return
-            const layer = new Panel().setName(`layer${i}`).setSize(W - d, H).setAnchor(Anchor.TOP_LEFT).setClip(true).setLayer(i).add(
-                // 已完成部分：画到「进度 − d」
-                new Panel().setSize(1, H).setAnchor(Anchor.TOP_LEFT).setOffset(px.minus(d + W), 0).add(bar(color).setSize(W, H)),
-            )
+            const layer = new Panel().setName(`layer${i}`).setSize(W - d, H).setAnchor(Anchor.TOP_LEFT).setClip(true).setLayer(i)
+            // 网易 anchored_offset 按父宽计算。把偏移限制在像素坐标系内，裁剪仍由整层负责。
+            const fill = new Panel().setSize(1, H).setAnchor(Anchor.TOP_LEFT).setOffset(px.minus(d + W), 0).add(bar(color).setSize(W, H))
+            layer.add(this.needsPixelParent ? new Panel().setRect(0, 0, 1, H).add(fill) : fill)
             // 计时模式的增长部分从「进度 − d」开始，越过裁剪边界的部分不显示。
             if (this.running) layer.add(new Panel().setSize(1, H).setAnchor(Anchor.TOP_LEFT).setOffset(px.minus(d), 0).setVisible(this.running)
                 .add(bar(color).setSize(0, H).setAnims(Anim.size([0, H], [W, H], this.seconds))))

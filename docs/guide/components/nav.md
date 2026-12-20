@@ -63,9 +63,9 @@ const bag = defineUI({
 | 方法 | 说明 |
 |---|---|
 | `slots()` | 状态面板（按钮 / 开关覆盖） |
-| `onClick(method: { readonly __method: string }, ...args: unknown[])` | 点击时调用界面的方法：onClick(buy) 或带参数 onClick(buy, '钻石')（参数须可写成 JSON） |
+| `setStyle(style: ButtonStyle)` | 设置三态背景 |
+| `onClick(method: { readonly __method: string }, ...args: unknown[])`<br>`onClick(action: LocalAction)` | 点击时调用界面的方法：onClick(buy) 或带参数 onClick(buy, '钻石')（参数须可写成 JSON） |
 | `setOnPress(fn: () => void)` | 仅预览：点击回调 |
-| `onPress(fn: () => void)` | 同 setOnPress |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

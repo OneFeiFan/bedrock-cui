@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Align, Anchor, Color, Column, Image, Insets, Justify, Label, Length, Panel, Row, Size, compileNamespace } from '../dist/index.js'
+import { Align, Anchor, Color, Column, Grid, Image, ItemRenderer, Insets, Justify, Label, Length, Panel, Row, Size, compileNamespace } from '../dist/index.js'
 import { Html, Link, cssLength, formatCodesToHtml, renderHtml } from '../dist/dom/index.js'
 
 test('cssLength：像素、百分比、加减（calc）、子控件之和（fit-content）、default 与 fill 不写', () => {
@@ -42,4 +42,20 @@ test('网页专用的元素编译成 JSON UI 时报 web-only；className 不进 
     const r = compileNamespace('t', { root })
     assert.deepEqual(r.issues.filter((i) => i.rule === 'web-only').length, 1)
     assert.doesNotMatch(JSON.stringify(r.json ?? r), /className|"nav"/)
+})
+
+test('HTML 排版复用网格的手动位置和跨度，横排输出换行与单项对齐', () => {
+    const row = new Row().setWidth(80).setWrap().setGap(3).setLineGap(5).setJustify(Justify.SPACE_AROUND)
+        .add(new Label('工作台').setAlignSelf(Align.END), new ItemRenderer('minecraft:crafting_table'))
+    const grid = new Grid(3).setGap(4, 2).add(row.setGridSpan(2), new Panel().setGridPos(0, 0), new Label('第二行'))
+    const html = renderHtml(grid)
+    assert.match(html, /display:grid;grid-template-columns:repeat\(3, minmax\(0, 1fr\)\);grid-template-rows:repeat\(2, minmax\(0, 1fr\)\);gap:2px 4px/)
+    assert.match(html, /grid-area:1 \/ 2 \/ span 1 \/ span 2/)
+    assert.match(html, /grid-area:2 \/ 1 \/ span 1 \/ span 1/)
+    assert.match(html, /flex-wrap:wrap;row-gap:5px/)
+    assert.match(html, /justify-content:space-around/)
+    assert.match(html, /align-self:flex-end/)
+    assert.match(html, /<svg /)
+    assert.match(renderHtml(row.setJustify(Justify.SPACE_EVENLY)), /justify-content:space-evenly/)
+    assert.match(renderHtml(new Grid(2, 2).add(new Panel().setGridPos(1, 1))), /grid-area:2 \/ 2 \/ span 1 \/ span 1/)
 })

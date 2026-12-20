@@ -75,7 +75,17 @@ new Paragraph('背包里一共 11 种物品，其中钻石有 3 个。', 110).se
 
 ## 文字中的图标
 
-`Text` 显示夹有图标的文字。图标由 `InlineIcon.of(贴图路径)` 创建，以模板字符串的形式写进文字。`new Text(文字, 折行宽度, 样式)` 的第二个参数是折行宽度，第三个参数是文字样式（`TextStyle`）：
+在 `Text` 的模板字符串里用 `icon()` 插入物品或贴图。图标参与折行，前后的文字保留原有颜色和样式。
+
+```js
+import { Text, icon } from 'bedrock-cui'
+
+const recipe = new Text(`在 ${icon('minecraft:crafting_table', 16)} 合成，需要 ${icon('textures/items/diamond')} × 2`, 150)
+```
+
+`icon(来源, 尺寸, 间距)` 接受物品标识符、完整的数字 `idAux`、贴图路径、`Texture` 或页面属性。尺寸默认 8，图标后的间距默认 1 像素。附加包物品可直接写 `icon('demo:core', 16)`，与 [ItemRenderer 共用外观设置](components/item-renderer.md#显示附加包里的物品)。
+
+已有的 `InlineIcon.of(贴图路径)` 写法仍然可用。`new Text(文字, 折行宽度, 样式)` 的第二个参数是折行宽度，第三个参数是文字样式（`TextStyle`）。
 
 ```js preview=card 160x70
 import { Anchor, Color, Image, InlineIcon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
@@ -103,7 +113,7 @@ const SWORD = InlineIcon.of('textures/items/diamond_sword', 16)
 new Text(`${SWORD} §l钻石剑§r`, 110, TextStyle.of(Color.hex('#3c2814')))
 ```
 
-`Text` 的折行由 bedrock-cui 完成：它按折行宽度把文字与图标分成若干行，每一行编译为一个横向排列的容器，文字片段与图标依次放在其中。图标在编译时转换为图片控件，因此显示清晰、颜色正确。格式码跨越图标与换行继续生效：`§c红色 ${DIAMOND} 仍是红色` 中，图标之后的文字仍是红色。
+`Text` 的折行由 bedrock-cui 完成：它按折行宽度把文字与图标分成若干行，每一行编译为一个横向排列的容器，文字片段与图标依次放在其中。图标会展开为贴图或原生物品控件。格式码跨越图标与换行继续生效：`§c红色 ${DIAMOND} 仍是红色` 中，图标之后的文字仍是红色。
 
 `文字组件.setLineGap(像素)` 在 `Text` 的行与行之间增加间距：
 
@@ -114,10 +124,12 @@ const DIAMOND = InlineIcon.of('textures/items/diamond')
 new Text(`第一行 ${DIAMOND} 第二行很长很长会折行`, 60).setLineGap(4)
 ```
 
-`Text` 只能用于构建时已知的文字。行为包脚本在运行时生成的文字中需要图标时，使用[字形图标](glyph-icons.md)。
+配方中的材料会变化时，用 `icon(material, 16)` 把页面属性插入模板。文字和图标位置在构建时确定，刷新时只需传入物品名或贴图路径，无需制作字形页。完整示例见[运行时切换图标](components/item-renderer.md#运行时切换图标)。
+
+如果整段文字和图标的位置都由行为包脚本在运行时决定，国际版可使用 [RichText](components/text.md#运行时图文)。已打包字形页的项目也可以使用 [Label 和字形图标](glyph-icons.md)。
 
 ::: warning
-`InlineIcon` 只在 `Text` 中有效。写进 `Label` 时，图标的位置显示为一个无效字符，静态检查报告 `inline-icon-in-label`。
+`icon()` 和 `InlineIcon.of()` 的记号由 `Text` 和 `RichText` 处理。写进 `Label` 时，图标的位置显示为一个无效字符，静态检查报告 `inline-icon-in-label`。
 :::
 
 ## 格式码

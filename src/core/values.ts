@@ -245,6 +245,6 @@ export class TextStyle {
 }
 
 /** 弹性布局：主轴方向的分布 */
-export enum Justify { START = 'start', CENTER = 'center', END = 'end', SPACE_BETWEEN = 'space_between' }
+export enum Justify { START = 'start', CENTER = 'center', END = 'end', SPACE_BETWEEN = 'space_between', SPACE_AROUND = 'space_around', SPACE_EVENLY = 'space_evenly' }
 /** 弹性布局：交叉轴方向的对齐 */
 export enum Align { START = 'start', CENTER = 'center', END = 'end', STRETCH = 'stretch' }

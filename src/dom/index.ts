@@ -10,7 +10,9 @@
  * Panel 的子控件按锚点与偏移绝对定位（与游戏里同义）；Label → 文字，§ 格式码 → 颜色、粗体、斜体；Image → <img>；层级 → z-index。
  * Link、Html 是网页专用的元素：编译成 JSON UI 时静态检查报错（web-only）。
  */
-import { Column, Draggable, Element, Image, Label, Panel, Row, Scroll, Stack } from '../core/element.js'
+import { ITEM_PLACEHOLDER } from '../components/itemRenderer.js'
+import { planGrid } from '../layout/grid.js'
+import { Column, Draggable, Element, Grid, Image, Label, Panel, Row, Scroll, Stack } from '../core/element.js'
 import { Align, Justify } from '../core/values.js'
 import { isExpr } from '../core/expr.js'
 import { BEDROCK_COLORS } from '../font/rich.js'
@@ -98,7 +100,10 @@ export function formatCodesToHtml(text: string): string {
     return out
 }
 
-const JUSTIFY: Record<string, string> = { [Justify.START]: 'flex-start', [Justify.CENTER]: 'center', [Justify.END]: 'flex-end', [Justify.SPACE_BETWEEN]: 'space-between' }
+const JUSTIFY: Record<Justify, string> = {
+    [Justify.START]: 'flex-start', [Justify.CENTER]: 'center', [Justify.END]: 'flex-end',
+    [Justify.SPACE_BETWEEN]: 'space-between', [Justify.SPACE_AROUND]: 'space-around', [Justify.SPACE_EVENLY]: 'space-evenly',
+}
 const ALIGN: Record<string, string> = { [Align.START]: 'flex-start', [Align.CENTER]: 'center', [Align.END]: 'flex-end', [Align.STRETCH]: 'stretch' }
 
 /** 渲染成 HTML 字符串 */
@@ -106,7 +111,7 @@ export function renderHtml(el: Element, options: RenderHtmlOptions = {}): string
     return render(el, undefined, options)
 }
 
-function render(el: Element, parent: Element | undefined, options: RenderHtmlOptions): string {
+function render(el: Element, parent: Element | undefined, options: RenderHtmlOptions, area?: string): string {
     const p = el.props
     if (p.visible === false) return ''
     const style: string[] = []
@@ -117,6 +122,15 @@ function render(el: Element, parent: Element | undefined, options: RenderHtmlOpt
     const inFlex = parent instanceof Row || parent instanceof Column || parent instanceof Stack || parent instanceof Scroll
     const parentRow = parent instanceof Row || (parent instanceof Stack && parent.props.orientation === 'horizontal')
     if (inFlex && (p.grow || (parentRow ? w : h) === 'fill')) css('flex', '1 1 0')
+    if (inFlex && el.alignSelf) css('align-self', ALIGN[el.alignSelf])
+    if (area) {
+        css('grid-area', area)
+        const [x, y] = anchorPoint(p.anchorFrom ?? p.anchor)
+        const edge = (n: number) => n === 0 ? 'start' : n === 100 ? 'end' : 'center'
+        const intrinsic = el instanceof Label || el instanceof Image
+        if (intrinsic || cssLength(w)) css('justify-self', edge(x))
+        if (intrinsic || cssLength(h)) css('align-self', edge(y))
+    }
     css('width', cssLength(w)); css('height', cssLength(h))
     const [minW, minH] = (p.minSize as unknown[] | undefined) ?? []
     const [maxW, maxH] = (p.maxSize as unknown[] | undefined) ?? []
@@ -141,14 +155,33 @@ function render(el: Element, parent: Element | undefined, options: RenderHtmlOpt
         css('padding', `${t}px ${r}px ${b}px ${l}px`); css('box-sizing', 'border-box')
     }
 
-    // 弹性容器
-    if (el instanceof Row || el instanceof Column || el instanceof Scroll || el instanceof Stack) {
+    let areas: string[] | undefined
+    if (el instanceof Grid) {
+        const [cols, fixed] = p.dims
+        const plan = el._useCells ? planGrid(el.children, cols, fixed, el.name ?? 'Grid') : undefined
+        const [gx, gy] = el.gap
+        css('display', 'grid')
+        css('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`)
+        css('grid-template-rows', `repeat(${plan?.rows ?? fixed}, minmax(0, 1fr))`)
+        css('gap', `${gy}px ${gx}px`)
+        areas = el.children.map((child, i) => {
+            const [col, row] = child.gridPos ?? [i % cols, Math.floor(i / cols)]
+            const { x, y, w, h } = plan?.cells[i] ?? { x: col, y: row, w: 1, h: 1 }
+            return `${y + 1} / ${x + 1} / span ${h} / span ${w}`
+        })
+    } else if (el instanceof Row || el instanceof Column || el instanceof Scroll || el instanceof Stack) {
         const row = el instanceof Row || (el instanceof Stack && el.props.orientation === 'horizontal')
         css('display', 'flex'); css('flex-direction', row ? 'row' : 'column')
-        const flex = el as unknown as { gap?: number, justify?: string, align?: string }
-        if (flex.gap) css('gap', `${flex.gap}px`)
-        if (flex.justify) css('justify-content', JUSTIFY[flex.justify])
-        if (flex.align) css('align-items', ALIGN[flex.align])
+        if (!(el instanceof Stack)) {
+            if (el.gap) css('gap', `${el.gap}px`)
+            if (el instanceof Row && el.wrap) {
+                css('flex-wrap', 'wrap')
+                css('row-gap', `${el.lineGap}px`)
+                css('align-content', 'flex-start')
+            }
+            css('justify-content', JUSTIFY[el.justify])
+            css('align-items', ALIGN[el.align])
+        }
         if (el instanceof Scroll) css('overflow-y', 'auto')
     } else if ((el instanceof Panel || el instanceof Draggable) && !(el instanceof Link) && el.children.some((c) => !(c instanceof Html))) {
         css('position', style.some((s) => s.startsWith('position:')) ? undefined : 'relative')
@@ -157,7 +190,11 @@ function render(el: Element, parent: Element | undefined, options: RenderHtmlOpt
     const cls = p.className ? ` class="${esc(String(p.className))}"` : ''
     const name = el.name ? ` data-cui="${esc(el.name)}"` : ''
     const attrs = () => `${cls}${name}${style.length ? ` style="${style.join(';')}"` : ''}`
-    const kids = () => el.children.map((c) => render(c, el, options)).join('')
+    const kids = () => el.children.map((c, i) => render(c, el, options, areas?.[i])).join('')
+
+    if (el.type === 'item_renderer') {
+        return `<div${attrs()}>${p.itemName || (typeof p.itemIdAux === 'number' && p.itemIdAux) ? ITEM_PLACEHOLDER : ''}</div>`
+    }
 
     const web = p.web as { tag?: string, href?: string, html?: string } | undefined
     if (web?.html !== undefined) return `<${web.tag ?? 'div'}${attrs()}>${web.html}</${web.tag ?? 'div'}>`

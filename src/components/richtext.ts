@@ -11,6 +11,8 @@
  * 图标宽 = 边长 + 1。折行：英文按单词、汉字按字；避头尾（行首不放「，。」等，行尾不留「（「」等）。
  */
 import { Element, Image, Label, Panel, Stack, _snapshot } from '../core/element.js'
+import { ItemRenderer } from './itemRenderer.js'
+import { Texture } from '../core/values.js'
 import { InlineIcon } from '../core/inline.js'
 import type { RNode } from '../core/node.js'
 import type { TextStyle } from '../core/values.js'
@@ -117,7 +119,7 @@ export interface TextOptions {
 
 /**
  * 富文本（行内排版）。content 里可以有 § 格式码与行内图标；width = 折行宽度（不给 = 只按 \n 分行）。
- * 只用于构建时就确定的文字；运行期文字（表达式）用 Label + emoji 字形 + setLineSpacing()。
+ * 文字在构建时排版，图标可绑定页面数据。整段运行期文字用 Label。
  */
 export class Text extends Element {
     readonly type = 'panel' as const
@@ -185,7 +187,10 @@ export class Text extends Element {
                 } else {
                     const cell = new Panel()
                     cell.props.size = [p.icon.advance, rowH]
-                    const img = new Image(p.icon.texture).setSize(p.icon.size, p.icon.size)
+                    const { source, size } = p.icon
+                    const img = source instanceof Texture ? new Image(source)
+                        : typeof source === 'object' ? ItemRenderer._bound(source) : new ItemRenderer(source)
+                    img.setSize(size, size)
                     img.props.anchor = 'top_left'; img.props.offset = [0, p.icon.size === 16 ? 0 : textY + GLYPH_TOP]
                     cell.add(img)
                     row.add(cell)

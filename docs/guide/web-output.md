@@ -27,6 +27,10 @@ const html = renderHtml(new Column().add(nav, new Html('<p>正文</p>', 'article
 | bedrock-cui | HTML 与 CSS |
 |---|---|
 | `Row`、`Column`、`Stack` | `display: flex`；`setGap()`、`setJustify()`、`setAlign()` 对应 `gap`、`justify-content`、`align-items` |
+| `Row.setWrap()`、`setLineGap()` | `flex-wrap: wrap`、`row-gap`。由浏览器根据实际宽度分行。 |
+| `setAlignSelf()` | `align-self` |
+| `Grid` | `display: grid`，按指定位置和跨度设置 `grid-area`，支持自动补行和横纵间距。 |
+| `ItemRenderer` | 固定物品用立方体占位。依赖页面数据时只留位置。 |
 | `setGrow()`、`Length.fill()` | `flex: 1 1 0` |
 | `Scroll` | 纵向 flex，`overflow-y: auto` |
 | `Panel` 的子控件 | 按锚点与偏移绝对定位 |

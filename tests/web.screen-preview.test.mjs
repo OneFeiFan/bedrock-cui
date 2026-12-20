@@ -66,3 +66,17 @@ test('browser screen lifecycle: button and external refreshes stay open; stop re
     assert.equal(h.closes().length, 1)
     assert.equal(h.runner.click(0), false)
 })
+
+test('预览样例传给运行时，未指定字段取默认值', t => {
+    const screen = defineUI({
+        id: 'cui_ui:props', props: { title: { type: String }, count: { type: Number, default: 2 } },
+        page: ({ title, count }) => new Page().add(new Label(title), new Label(count)),
+    })
+    const formButtons = signal([])
+    const runner = runScreenInBrowser(screen, {
+        manifest: screen.build().manifest, props: { title: '样例' }, title: signal(''), formButtons,
+        formButtonIcons: signal([]), log() {},
+    })
+    t.after(() => runner.stop())
+    assert.deepEqual(formButtons.value, ['@p0|样例', '@p1|2'])
+})

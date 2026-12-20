@@ -52,7 +52,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepare": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node scripts/run-tests.mjs",
+    "test": "tsc -p tsconfig.json && npm run test:types && node scripts/run-tests.mjs",
+    "test:types": "tsc --strict --noEmit --skipLibCheck --module esnext --target es2022 --moduleResolution bundler tests/define-ui.types.ts",
     "dev": "cd examples/cui_toggle_test && node ../../bin/bedrock-cui.mjs dev",
     "prepublishOnly": "npm test",
     "docs:api": "node scripts/gen-api-reference.mjs && node scripts/gen-component-api.mjs",

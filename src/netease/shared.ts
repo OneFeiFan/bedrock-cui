@@ -1,17 +1,39 @@
 import { Button, Element } from '../core/element.js'
 import { DataRef, type Expr } from '../core/expr.js'
-import { Close, NavButton, Router, Tabs } from '../core/pageElements.js'
-import { Item, Screen, _propDefault } from '../core/screen.js'
+import { Close } from '../core/pageElements.js'
+import { Item, Screen, _propDefault, expandNavigation } from '../core/screen.js'
+import { pageBuilder } from '../core/local.js'
+import { progressPermille } from '../core/progress.js'
 import { checkName, ViewBindings } from './bindings.js'
 
 // 用与国际版 PropRef 相同的访问方式，按用到的属性登记客户端回调。
 class BoundValue extends DataRef {
-    constructor(private readonly read: (part: 'text' | 'icon' | 'present' | 'number') => Expr) {
-        super(read('text').node)
+    constructor(private readonly bindings: ViewBindings, private readonly name: string,
+        private readonly index: number | undefined, private readonly fallback: unknown,
+        private readonly numeric: boolean, item: boolean, private readonly length?: number) {
+        super(bindings.prop(name, item ? 'caption' : 'text', index).node)
     }
-    get present() { return this.read('present') }
-    get icon() { return this.read('icon') }
-    get number() { return this.read('number') }
+    get present() { return this.bindings.prop(this.name, 'present', this.index) }
+    get icon() { return this.bindings.prop(this.name, 'icon', this.index) }
+    get number() { return this.bindings.prop(this.name, 'number', this.index) }
+    _flowIndex(index: number, length: number) {
+        if (this.index !== index || this.length !== length) throw new Error('Flow 需要按原顺序传入完整列表')
+        return this.bindings.prop(this.name, 'rank', index)
+    }
+    override get _itemBinding() {
+        return this.numeric ? { id: this.bindings.prop(this.name, 'idAux', this.index) }
+            : { id: this.bindings.prop(this.name, 'itemId', this.index), texture: this.icon }
+    }
+    _progress(value: number | DataRef, max: number | DataRef): Expr {
+        const operand = (v: number | DataRef) => {
+            if (typeof v === 'number') return v
+            if (!(v instanceof BoundValue) || v.bindings !== this.bindings) throw new Error('ProgressBar 只能读取当前页面的数据')
+            return { name: v.name, index: v.index, fallback: v.fallback }
+        }
+        const a = operand(value), b = operand(max)
+        progressPermille(typeof a === 'number' ? a : a.fallback, typeof b === 'number' ? b : b.fallback)
+        return this.bindings.progress(a, b)
+    }
 }
 
 export function sharedPage(screen: Screen, bindings: ViewBindings): Element {
@@ -32,31 +54,38 @@ export function sharedPage(screen: Screen, bindings: ViewBindings): Element {
             throw new Error('不支持的跨端属性 ' + name)
         }
         const fallback = _propDefault(screen.id, name, spec)
-        const channel = (index?: number) => new BoundValue(part =>
-            bindings.prop(name, part, index, fallback))
-        values[name] = spec.type === Array ? Array.from({length:spec.max!}, (_, i) => channel(i)) : channel()
+        bindings.declare(name, spec, fallback)
+        const channel = (index?: number) => new BoundValue(bindings, name, index,
+            index === undefined ? fallback : (fallback as unknown[])[index], spec.type === Number,
+            spec.type === Item || spec.of === Item, spec.max)
+        if (spec.type === Array) {
+            const list = Array.from({length: spec.max!}, (_, i) => channel(i))
+            const identity = {}
+            for (const item of list) item._list = identity
+            values[name] = list
+        } else values[name] = channel()
     }
-    const root = page(new Proxy(values, {
+    const renderPage = pageBuilder()
+    const data = new Proxy(values, {
         get(target, key) {
             if (typeof key !== 'string' || key === 'then' || key === 'toJSON') return undefined
             if (!(key in target)) throw new Error('未定义的跨端页面属性或动作 ' + key)
             return target[key]
         },
-    }))
+    })
+    const root = renderPage(page, data)
     if (!(root instanceof Element)) throw new Error('page 必须返回控件')
-    function connect(el: Element) {
-        if (el instanceof Router || el instanceof Tabs || el instanceof NavButton) {
-            throw new Error('跨端页面暂不支持路由和选项卡')
-        }
+    expandNavigation(screen.id, root, data, renderPage)
+    function connect(el: Element, path: string) {
         if (el instanceof Close) el.setPressedName(bindings.action('close'))
         else if (el instanceof Button && el.binding) {
             const {method,args} = el.binding
             if (!actions.includes(method)) throw new Error('未声明跨端动作 ' + method)
-            el.setPressedName(bindings.event(method,args))
+            el.setPressedName(bindings.event(method, args, path))
         }
-        el.children.forEach(connect)
-        for (const state of Object.values(el.slots() ?? {})) connect(state)
+        el.children.forEach((child, i) => connect(child, path + '/' + (child.name ?? child.type + i)))
+        for (const [name, state] of Object.entries(el.slots() ?? {})) connect(state, path + '/' + name)
     }
-    connect(root)
+    connect(root, root.name ?? root.type)
     return root
 }

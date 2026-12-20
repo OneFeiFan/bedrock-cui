@@ -9,6 +9,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { ServerResponse } from 'node:http'
 import { encodePng, textureInfoFrom } from '../node/tools.js'
+import type { CuiConfig } from '../core/config.js'
+import { itemAssets } from '../node/items.js'
 import { SOLID_TEXTURE } from '../core/values.js'
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -35,7 +37,7 @@ const send = (res: ServerResponse, file: string) => {
 }
 
 /** 贴图目录里的全部 PNG → 预览用的贴图表（地址、尺寸、九宫格） */
-function textureMap(dirs: string[]): Record<string, unknown> {
+function textureMap(dirs: string[], items: CuiConfig['items']): Record<string, unknown> {
     const info = textureInfoFrom(dirs)
     const map: Record<string, unknown> = {}
     for (const dir of dirs) {
@@ -54,6 +56,14 @@ function textureMap(dirs: string[]): Record<string, unknown> {
     }
     // 内置纯白贴图（Texture.SOLID）：没有放在任何目录里，由开发服务器生成
     if (!map[SOLID_TEXTURE]) map[SOLID_TEXTURE] = { url: '/@cui/solid.png', size: [2, 2] }
+    const { images, resolveItem } = itemAssets(items, dirs)
+    for (const name of Object.keys(items ?? {})) {
+        const key = resolveItem(name)
+        if (typeof key !== 'string') continue
+        const png = images.get(key)
+        if (png) map[name] = { url: 'data:image/png;base64,' + png.toString('base64'), size: [64, 64] }
+        else if (map[key]) map[name] = map[key]
+    }
     return map
 }
 
@@ -80,7 +90,7 @@ export async function dev(options: { root?: string, port?: number, game?: number
             },
             load(id) {
                 if (id === '\0cui-dev') return client
-                if (id === '\0cui-textures') return `export default ${JSON.stringify(textureMap(textureDirs))}`
+                if (id === '\0cui-textures') return `export default ${JSON.stringify(textureMap(textureDirs, config.items))}`
                 return undefined
             },
             configureServer(srv) {
@@ -110,7 +120,7 @@ export async function dev(options: { root?: string, port?: number, game?: number
         }],
     })
     // 贴图目录取自配置
-    const config = (await server.ssrLoadModule(configFile)).default as { textures?: string[] }
+    const config = (await server.ssrLoadModule(configFile)).default as CuiConfig
     textureDirs = (config.textures ?? ['res']).map((d) => path.resolve(root, d))
     await server.listen()
     server.printUrls()

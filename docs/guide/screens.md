@@ -2,6 +2,8 @@
 
 一个界面写在一个文件里，通常命名为 `ui/名字.screen.mjs`。文件用 `defineUI({ … })` 定义界面：数据、逻辑，以及界面的根页面。本节介绍文件的整体结构；各部分的写法见[数据（props）](props.md)、[逻辑](logic.md)、[页面](pages.md)和「搭建界面」一章。
 
+在 `defineUI` 中直接写 `page({ title, buy }) { … }` 时，支持 TypeScript 的编辑器可以根据 `props`、`state`、`computed`、`methods` 和 `actions` 提示字段。列表在页面中是占位值数组，方法和动作是交给 `onClick` 的引用。另写的[携带版页面](netease.md#两种布局共用数据和动作)使用相同的参数。
+
 ## 文件的结构
 
 下面是一个商店界面：显示金币与一件物品，点击「购买」时金币减少。

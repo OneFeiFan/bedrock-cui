@@ -16,20 +16,24 @@
  * 页面在构建时运行一次：数据是占位（编译为读取第 n 个表单按钮的绑定），绑定了方法的 Button 与跳转元素编译为表单按钮。
  * 序号与标记由本模块分配，写进清单（ScreenManifest），脚本端运行时按清单把名字映射回序号。
  */
-import { Panel, Element, Button, clickBinding } from './element.js'
+import { Panel, Element, Button, GEOMETRY, clickBinding } from './element.js'
 import { Link, NavButton, Router, Tabs, type PageFunction } from './pageElements.js'
 import { Size, type LengthLike } from './values.js'
-import { PropRef, type Expr } from './expr.js'
+import { form, propIndices, PropRef, type Expr } from './expr.js'
 import { FormButton } from '../components/form.js'
 import { Pages } from '../components/pages.js'
-import { arrowTag, pagingButtons, type FormButtonSpec, type ServerPaging } from './serverPagesShared.js'
+import { arrowTag, buttonIconOf, buttonTextOf, pagingButtons, type FormButtonSpec, type ServerPaging } from './serverPagesShared.js'
+import { richSlots, writeRich, type RichPlan } from '../components/liveText.js'
+import { InlineIcon } from './inline.js'
+import { writeRanks, writeSlot, type ItemCatalog, type ItemSource } from './item.js'
+import { bindToggle, pageBuilder } from './local.js'
 import { Timer } from './timer.js'
 import { progressPermille } from './progress.js'
 
 /** 一个 prop 的值：文字（数字按文字传递），或文字与图标 */
-export type PropItem = string | number | { text: string, icon?: string }
+export type PropItem = string | number | { text: string, icon?: string | number } | { text?: string, icon: string | number }
 
-/** props 声明中的类型：文字与图标（{ text, icon }） */
+/** 物品属性，接受名称、路径、完整 idAux 或带文字的 { icon, text }。 */
 export class Item { private constructor() { } }
 
 /** props 中的一项声明（同 Vue 的 props：{ type, default }） */
@@ -77,6 +81,8 @@ export class ScreenButton extends Panel {
         super()
         this.normal = new FormButton(index, tag, 1, 1).setName('normal').setFocusPrecedence(10)
         this.focused = new FormButton(index, focusTag, 1, 1).setName('focused').setFocusPrecedence(100)
+        // 普通标记是聚焦标记的前缀，避免聚焦时两个版本叠在一起。
+        this.normal.button.setVisible(form.buttonText.contains(tag).and(form.buttonText.contains(focusTag).not()))
         super.add(this.normal, this.focused)
     }
     private both(pick: (b: FormButton) => { add(...items: Element[]): unknown }): ButtonSlot {
@@ -112,6 +118,10 @@ export class ScreenButton extends Panel {
 export interface ScreenOptions {
     /** 界面 id，以 cui_ui: 开头 */
     id: string
+    /** 国际版后台更新策略。包含 local 的页面默认等下一次服务端交互，其他页面默认自动刷新。 */
+    updates?: 'auto' | 'interaction'
+    /** 国际版按需查询动态物品外观。config.items 未提供该名称时调用。 */
+    resolveItem?(name: string): string | number | undefined
     /** 行为包脚本传给界面的数据：{ 名字: { type, default } } */
     props?: Record<string, PropSpec>
     /** 跨端动作名。国际版转发给 screen.on，网易客户端交给 OnAction。 */
@@ -137,18 +147,30 @@ export interface ScreenOptions {
      * 数据是占位（显示在控件上），方法用于 new Button().onClick(方法)。多页用 Router、选项卡用 Tabs，放进页面即可
      */
     page: PageFunction
+    /** 携带版布局，共用本页的数据和动作，供网易编译与预览使用 */
+    pocket?: PageFunction
 }
 
-/** 一项数据占用的按钮（列表每项一个） */
-export interface PropSlot { index: number, tag: string }
+/** 一项数据占用的按钮。混合图标按需增加一个传原生编号的按钮。 */
+export interface PropSlot {
+    index: number
+    tag: string
+    native?: { index: number, tag: string }
+    rank?: { index: number, tag: string }
+    rich?: RichPlan[]
+}
 
 type ProgressOperand = number | { slot: number }
 
 /** 构建生成的清单：名字与按钮序号的对应 */
 export interface ScreenManifest {
     id: string
+    /** 页面含客户端交互。 */
+    local?: boolean
+    /** 国际版动态物品的名称表。贴图路径相对于资源包。 */
+    items?: ItemCatalog
     /** 视图读取的数据：来源（prop / state / computed）、种类、占用的按钮、默认值（预览用） */
-    data: { name: string, source: 'prop' | 'state' | 'computed', kind: DataKind, slots: PropSlot[], default: unknown, timerSeconds?: number }[]
+    data: { name: string, source: 'prop' | 'state' | 'computed', kind: DataKind, itemList?: boolean, slots: PropSlot[], default: unknown, timerSeconds?: number }[]
     /** 数值进度条使用的额外按钮：由脚本从原来的数字数据计算。 */
     progress?: (PropSlot & { value: ProgressOperand, max: ProgressOperand, default: number })[]
     /**
@@ -160,12 +182,30 @@ export interface ScreenManifest {
     router?: { pages: string[] }
 }
 
+/** @internal 两种预览和脚本端共用，富文本只对声明过的文字字段展开。 */
+export function writeDataSlot(out: Record<number, FormButtonSpec>, data: ScreenManifest['data'][number],
+    slot: PropSlot, value: unknown, items?: ItemSource): string | undefined {
+    if (slot.rich) {
+        const source = value == null ? '' : String(value)
+        const plain = [...source].filter(c => !InlineIcon.lookup(c)).join('')
+        // 同一属性也可能供 Label、ItemRenderer 或可见性条件使用。
+        const missing = slot.native && writeSlot(out, data, slot, plain, items)
+        if (source && (!slot.native || !plain)) out[slot.index] = slot.tag + plain
+        let issue = missing ? `无法显示物品 ${missing}，请检查 config.items 或 idAux` : undefined
+        for (const plan of slot.rich) issue = writeRich(out, plan, source, items) ?? issue
+        return issue
+    }
+    const missing = writeSlot(out, data, slot, value, items)
+    if (missing) return `无法显示物品 ${missing}，请检查 config.items 或 idAux`
+}
+
 /** 由值推断数据的种类（state 的初始值、computed 的示例值） */
 function kindOfValue(v: unknown): DataKind | undefined {
+    if (v === null) return 'item' // 允许从空物品开始，稍后再提供名称、贴图或编号。
     if (typeof v === 'boolean') return 'flag'
     if (typeof v === 'string' || typeof v === 'number' || v instanceof Timer) return 'text'
     if (Array.isArray(v)) return 'list'
-    if (v && typeof v === 'object' && typeof (v as { text?: unknown }).text === 'string') return 'item'
+    if (v && typeof v === 'object' && ('icon' in v || typeof (v as { text?: unknown }).text === 'string')) return 'item'
     return undefined
 }
 
@@ -177,7 +217,7 @@ function readSpec(id: string, name: string, spec: unknown): { kind: DataKind, de
     }
     if (s.type === String || s.type === Number) return { kind: 'text', def: s.default ?? (s.type === Number ? 0 : ''), length: 1 }
     if (s.type === Boolean) return { kind: 'flag', def: s.default ?? false, length: 1 }
-    if (s.type === Item) return { kind: 'item', def: s.default ?? { text: '' }, length: 1 }
+    if (s.type === Item) return { kind: 'item', def: s.default === undefined ? { text: '' } : s.default, length: 1 }
     if (s.type === Timer) {
         if (!(s.default instanceof Timer)) throw new Error(`${id}：props.${name} 的类型是 Timer，须写默认值，例如 default: Timer.idle(10)`)
         return { kind: 'text', def: s.default, length: 1 }
@@ -192,12 +232,10 @@ function readSpec(id: string, name: string, spec: unknown): { kind: DataKind, de
 /** @internal props 声明的默认值（运行时：脚本没有传入时取它） */
 export function _propDefault(id: string, name: string, spec: unknown): unknown { return readSpec(id, name, spec).def }
 
-const textOf = (v: unknown): string => (v instanceof Timer ? v.toJSON() : v && typeof v === 'object' ? String((v as { text?: unknown }).text ?? '') : String(v))
-const iconOf = (v: unknown): string => (v && typeof v === 'object' && !(v instanceof Timer) ? String((v as { icon?: unknown }).icon ?? '') : '')
-
 /** 脚本端运行时（bedrock-cui/runtime/screens 注册；核心模块不依赖游戏的脚本 API） */
 interface ScreenRuntimeHook {
     open(screen: Screen, player: { readonly id: string }, props?: Record<string, unknown>): void
+    patch(screen: Screen, player: { readonly id: string }, props: Record<string, unknown>, options?: { defer?: boolean }): boolean
     close(screen: Screen, player: { readonly id: string }): void
     isOpen(screen: Screen, player: { readonly id: string }): boolean
 }
@@ -209,9 +247,162 @@ const hook = (): ScreenRuntimeHook => {
     return runtimeHook
 }
 
+/** @internal 两端共用页面展开和客户端选项卡。仅国际版分配服务端按钮和路由。 */
+export function expandNavigation(id: string, root: Element, data: unknown, renderPage: ReturnType<typeof pageBuilder>,
+    server?: { alloc(): number, manifest: ScreenManifest }) {
+    // 展开页面组：逐层调用子页面函数（组可以嵌套：Tabs 可以在 Router 的子页面里）
+    type Group = { el: Router | Tabs, pages: Pages, order: string[], kind: 'router' | 'tabs' }
+    const groups: Group[] = []
+    const pageOf = new Map<Element, { group: Group, name: string }>()
+    let router: Group | undefined
+    let tabsCount = 0
+    const kids = (el: Element): Element[] => [...el.children, ...Object.values((el as { slots?(): Record<string, Element> }).slots?.() ?? {})]
+    const queue: Element[] = [root]
+    while (queue.length) {
+        const el = queue.shift()!
+        if ((el instanceof Router || el instanceof Tabs) && !groups.some((g) => g.el === el)) {
+            const kind = el instanceof Router ? 'router' : 'tabs'
+            if (kind === 'router' && !server) throw new Error(id + '：网易画布不支持服务端 Router，客户端切换请用 Tabs')
+            if (kind === 'router' && router) throw new Error(`${id}：每个界面最多一个 Router`)
+            const order = Object.keys(el.routes)
+            const pages = new Pages(kind === 'router' ? 'page' : (el.name ?? `tabs${tabsCount++}`))
+            if (server) pages._useAllocator(server.alloc)
+            if (kind === 'router') pages.useServerPages()
+            pages.startAt(el.start ?? order[0]).setSize(Size.full())
+            const group: Group = { el, pages, order, kind }
+            groups.push(group)
+            if (kind === 'router') router = group
+            for (const name of order) {
+                const content = renderPage(el.routes[name], data)
+                if (!(content instanceof Element)) throw new Error(`${id}：子页面「${name}」的页面函数应返回一个 Page`)
+                pages.page(name).add(content)
+                pageOf.set(content, { group, name })
+            }
+            el.add(pages)
+        }
+        queue.push(...kids(el))
+    }
+
+    // 解析与具体化：跳转元素找到所属的页面组；Router 中的跳转、Close、绑定了方法的 Button 编译为服务端按钮，Tabs 中的跳转编译为开关
+    const ancestors = (el: Element): Element[] => { const out: Element[] = []; for (let p = el.parent; p; p = p.parent) out.push(p); return out }
+    const contains = (a: Element, b: Element): boolean => { for (let p: Element | undefined = b; p; p = p.parent) if (p === a) return true; return false }
+    /** 元素所在的子页面（由内向外），可选只看某一组 */
+    const pagesAround = (el: Element): { group: Group, name: string }[] => ancestors(el).map((p) => pageOf.get(p)).filter((x): x is { group: Group, name: string } => !!x)
+    const describe = (el: NavButton) => (el instanceof Link ? `new Link('${el.groupName ? el.groupName + ':' : ''}${el.target}')` : `new ${el.constructor.name}()`)
+    const findGroup = (el: NavButton): Group => {
+        const candidates = groups.filter((g) => (!el.groupName || g.el.name === el.groupName) && (!(el instanceof Link) || g.order.includes(el.target)))
+        if (!candidates.length) throw new Error(`${id}：${describe(el)} 找不到所属的页面组${el instanceof Link ? `（没有含「${el.target}」的 Router / Tabs）` : ''}`)
+        // 元素所在的子页面属于某个候选组：取最近的那个
+        const own = pagesAround(el).find((p) => candidates.includes(p.group))
+        if (own) return own.group
+        // 公共部分：由内向外，第一层含有候选组的祖先决定
+        for (const a of ancestors(el)) {
+            const here = candidates.filter((g) => contains(a, g.el))
+            if (here.length === 1) return here[0]
+            if (here.length > 1) throw new Error(`${id}：${describe(el)} 可以属于多个页面组，请写成 new Link('组名:页名') 或 new ${el.constructor.name}('组名')（组名用页面组的 setName）`)
+        }
+        throw new Error(`${id}：${describe(el)} 找不到所属的页面组`)
+    }
+    const replace = (src: Element, dst: Element) => {
+        const parent = src.parent!
+        const i = parent.children.indexOf(src)
+        ;(parent.children as Element[])[i] = dst
+        dst.parent = parent
+        src.parent = undefined
+    }
+    // 尺寸通过 setter 传递，确保普通态和聚焦态同步更新。
+    const PLACE = [...GEOMETRY.filter(k => k !== 'size'), 'offsetX', 'offsetY', 'layer', 'visible'] as const
+    const place = (src: Element, dst: Element) => {
+        dst.name = src.name
+        for (const k of PLACE) if ((src.props as Record<string, unknown>)[k] !== undefined) (dst.props as Record<string, unknown>)[k] = (src.props as Record<string, unknown>)[k]
+        if (src.size !== undefined) dst.size = src.size
+    }
+    const take = (panel: Element): Element[] => { const items = [...panel.children]; for (const c of items) panel.remove(c); return items }
+    const serverButton = (src: Button, method: string, args: unknown[], page: string | undefined, selected?: Expr) => {
+        if (!server) return
+        const index = server.alloc(), tag = `@b${index}|`, focusTag = `@b${index}|F`
+        const sb = new ScreenButton(index, tag, focusTag)
+        let control: Element = sb
+        const enabled = src.enabled
+        if (typeof enabled === 'object' && propIndices(enabled).size) {
+            // 动作与数据分别占一个表单槽。禁用时只画普通态，避免内层数据槽接管点击。
+            const active = new Panel().setVisible(enabled).add(sb)
+            const disabled = new Panel().setVisible(enabled.not()).add(
+                ...[...src.default.children, ...src.children].map(child => child.clone()))
+            active.size = disabled.size = sb.size = src.size
+            control = new Panel().add(active, disabled)
+        } else if (enabled !== undefined) {
+            sb.normal.button.setEnabled(enabled)
+            sb.focused.button.setEnabled(enabled)
+        }
+        place(src, control)
+        const d = take(src.default), h = take(src.hover), pr = take(src.pressed)
+        if (d.length) sb.default.add(...d)
+        if (h.length) sb.hover.add(...h)
+        if (pr.length) sb.pressed.add(...pr)
+        const always = [...src.children]
+        for (const c of always) src.remove(c)
+        if (always.length) sb.add(...always)
+        if (selected && src instanceof NavButton && src.selected.children.length) sb.add(new Panel().setSize(Size.full()).setVisible(selected).add(...take(src.selected)))
+        replace(src, control)
+        server.manifest.buttons.push({ index, tag, focusTag, method, args, ...(page ? { page } : {}) })
+    }
+    const tabToggle = (src: NavButton, group: Group, target: string, step: boolean) => {
+        const t = group.pages.link(target).setSize(Size.full())
+        bindToggle(src, t)
+        if (step) t.props.cuiTabsStep = true                        // 静态检查：客户端连续点击不可靠
+        const d = take(src.default), h = take(src.hover), sel = take(src.selected)
+        const selectedLook = sel.length ? sel : d.map((e) => e.clone())
+        t.unchecked.add(...d)
+        t.uncheckedHover.add(...(h.length ? h : d.map((e) => e.clone())))
+        t.checked.add(...selectedLook)
+        t.checkedHover.add(...selectedLook.map((e) => e.clone()))
+        const wrap = new Panel()
+        place(src, wrap)
+        const always = [...src.children]
+        for (const c of always) src.remove(c)
+        // 公共图文放进开关，避免兄弟控件在预览中遮住点击。
+        t.add(...always)
+        wrap.add(t)
+        replace(src, wrap)
+    }
+    const actions: Button[] = []
+    const collect = (el: Element) => { if (el instanceof Button && (el instanceof NavButton || (server && el.binding))) actions.push(el); for (const c of kids(el)) collect(c) }
+    collect(root)
+    for (const el of actions) {
+        const routerPage = router && pagesAround(el).find((p) => p.group === router)?.name
+        if (!(el instanceof NavButton)) { serverButton(el, el.binding!.method, el.binding!.args, routerPage); continue }
+        const group = findGroup(el)
+        const ownPage = pagesAround(el).find((p) => p.group === group)?.name
+        const at = ownPage ? group.order.indexOf(ownPage) : -1
+        if (group.kind === 'router') {
+            // 子页面里的 Prev / Next：首页 / 末页编译时隐藏；公共部分的由运行时在不可用时隐藏
+            if ((el.nav === 'prev' && at === 0) || (el.nav === 'next' && at === group.order.length - 1)) { el.setVisible(false); continue }
+            const target = el instanceof Link ? el.target : undefined
+            serverButton(el, `__${el.nav}`, target ? [target] : [], ownPage, target ? group.pages.showing(target) : undefined)
+        } else {
+            if (el.nav === 'back') throw new Error(`${id}：选项卡（Tabs）中没有 Back：客户端不记录历史；需要返回时用 Router`)
+            if (el instanceof Link) { tabToggle(el, group, el.target, false); continue }
+            if (at < 0) throw new Error(`${id}：选项卡的公共部分不能放 new ${el.constructor.name}()：客户端不知道当前是哪一块，放进各块之中`)
+            const target = group.order[at + (el.nav === 'next' ? 1 : -1)]
+            if (!target) {
+                // 首尾无目标的箭头只占布局位置，不能在网易画布中留下国际版的表单按钮。
+                const hidden = new Panel()
+                place(el, hidden)
+                replace(el, hidden.setVisible(false))
+                continue
+            }
+            tabToggle(el, group, target, true)
+        }
+    }
+    return router
+}
+
 /** 一个界面 */
 export class Screen {
+    readonly pocket?: Screen
     constructor(readonly options: ScreenOptions) {
+        if (options.pocket) this.pocket = new Screen({ ...options, page: options.pocket, pocket: undefined })
         if (options.actions?.length) {
             const methods = {...options.methods}
             for (const name of options.actions) {
@@ -239,6 +430,10 @@ export class Screen {
 
     /** 为玩家打开界面（行为包脚本中）；props 为传给界面的数据，未传的取 computed 或默认值。已打开时更新 props 并重新显示 */
     open(player: { readonly id: string }, props?: Record<string, unknown>): void { hook().open(this, player, props) }
+    /** 只更新已打开界面的指定属性。defer 为 true 时留到下一次显示，不主动刷新。 */
+    patch(player: { readonly id: string }, props: Record<string, unknown>, options?: { defer?: boolean }): boolean {
+        return hook().patch(this, player, props, options)
+    }
     /** 关闭玩家的这个界面（之后调用 onClose） */
     close(player: { readonly id: string }): void { hook().close(this, player) }
     /** 玩家是否打开着这个界面 */
@@ -279,7 +474,19 @@ export class Screen {
         const sample: Record<string, unknown> = {}
         for (const [n, spec] of Object.entries(props)) sample[n] = readSpec(id, n, spec).def
         Object.assign(sample, stateInit)
-        const sampleCtx: Record<string, unknown> = new Proxy(sample, { get: (t, k) => (typeof k === 'string' && k in computed ? (() => { try { return computed[k].call(sampleCtx) } catch { return '' } })() : t[k as string]) })
+        const failedSamples = new Set<string>()
+        const sampleCtx: Record<string, unknown> = new Proxy(sample, {
+            get(target, key) {
+                if (typeof key !== 'string' || !Object.hasOwn(computed, key)) return Reflect.get(target, key)
+                if (failedSamples.has(key)) return ''
+                try { return computed[key].call(sampleCtx) }
+                catch (error) {
+                    failedSamples.add(key)
+                    console.warn(`[bedrock-cui] ${id}：构建时无法计算 computed.${key}，按空文字推断类型。原因：${String(error)}`)
+                    return ''
+                }
+            },
+        })
 
         let next = 0
         const alloc = () => next++
@@ -313,17 +520,46 @@ export class Screen {
                 kind = k
                 if (kind === 'list') length = Math.max(1, (def as unknown[]).length)
             }
+            const numeric = source === 'prop' ? props[name].type === Number : typeof def === 'number'
             const slots: PropSlot[] = [], refs: PropRef[] = []
             for (let i = 0; i < length; i++) {
                 const index = alloc(), tag = `@p${index}|`
-                slots.push({ index, tag })
+                const slot: PropSlot = { index, tag }
+                slots.push(slot)
                 const ref = new PropRef(kind === 'list' ? `${name}[${i}]` : name, index, tag)
                 ref.defaultValue = kind === 'list' ? (def as unknown[])[i] : def
                 ref._bindProgress = bindProgress
+                if (kind === 'text' && !numeric && !(def instanceof Timer)) ref._bindRich = layout => {
+                    const plans = slot.rich ??= []
+                    const hit = plans.find(p => p.width === layout.width && p.lines === layout.lines &&
+                        p.icons === layout.icons && p.lineGap === layout.lineGap)
+                    if (hit) return hit.start
+                    const start = next
+                    next += richSlots(layout)
+                    plans.push({ ...layout, start })
+                    return start
+                }
+                const derived = (key: 'native' | 'rank') => {
+                    let target = slot[key]
+                    if (!target) {
+                        const index = alloc()
+                        slot[key] = target = { index, tag: `@p${index}|` }
+                    }
+                    return new PropRef(ref.propName, target.index, target.tag).number
+                }
+                if (kind === 'list') ref._list = slots
+                if (kind === 'list') ref._bindFlow = (position, count) => {
+                    if (position !== i || length !== count) throw new Error('Flow 需要按原顺序传入完整列表')
+                    return derived('rank')
+                }
+                // 纯数字沿用单个按钮。混合外观按源槽位分配一次，多个图标和按钮共享。
+                if (!numeric) ref._bindItem = () => derived('native')
                 refs.push(ref)
             }
             // 计时器：组件的速度按构建时的总时长决定，运行时据此检查传入的计时器
-            manifest.data.push({ name, source, kind, slots, default: def, ...(def instanceof Timer ? { timerSeconds: def.seconds } : {}) })
+            manifest.data.push({ name, source, kind, slots, default: def,
+                ...(kind === 'list' && props[name]?.of === Item ? { itemList: true } : {}),
+                ...(def instanceof Timer ? { timerSeconds: def.seconds } : {}) })
             const out = kind === 'list' ? refs : refs[0]
             channels.set(name, out)
             return out
@@ -339,134 +575,15 @@ export class Screen {
             },
         })
 
-        // 1. 根页面
-        const root = this.options.page(data)
+        // 根控件也可以直接返回绑定动作的按钮，给展开后的控件留一个父节点。
+        const renderPage = pageBuilder(() => { manifest.local = true })
+        const view = renderPage(this.options.page, data)
+        const root = view instanceof Button ? new Panel().setSize(Size.full()).add(view) : view
         if (!(root instanceof Element)) throw new Error(`${id}：page 应返回一个 Page`)
 
-        // 2. 展开页面组：逐层调用子页面函数（组可以嵌套：Tabs 可以在 Router 的子页面里）
-        type Group = { el: Router | Tabs, pages: Pages, order: string[], kind: 'router' | 'tabs' }
-        const groups: Group[] = []
-        const pageOf = new Map<Element, { group: Group, name: string }>()
-        let router: Group | undefined
-        let tabsCount = 0
-        const kids = (el: Element): Element[] => [...el.children, ...Object.values((el as { slots?(): Record<string, Element> }).slots?.() ?? {})]
-        const queue: Element[] = [root]
-        while (queue.length) {
-            const el = queue.shift()!
-            if ((el instanceof Router || el instanceof Tabs) && !groups.some((g) => g.el === el)) {
-                const kind = el instanceof Router ? 'router' : 'tabs'
-                if (kind === 'router' && router) throw new Error(`${id}：每个界面最多一个 Router`)
-                const order = Object.keys(el.routes)
-                const pages = new Pages(kind === 'router' ? 'page' : (el.name ?? `tabs${tabsCount++}`))._useAllocator(alloc)
-                if (kind === 'router') pages.useServerPages()
-                pages.startAt(el.start ?? order[0]).setSize(Size.full())
-                const group: Group = { el, pages, order, kind }
-                groups.push(group)
-                if (kind === 'router') router = group
-                for (const name of order) {
-                    const content = el.routes[name](data)
-                    if (!(content instanceof Element)) throw new Error(`${id}：子页面「${name}」的页面函数应返回一个 Page`)
-                    pages.page(name).add(content)
-                    pageOf.set(content, { group, name })
-                }
-                el.add(pages)
-            }
-            queue.push(...kids(el))
-        }
+        const router = expandNavigation(id, root, data, renderPage, { alloc, manifest })
 
-        // 3. 解析与具体化：跳转元素找到所属的页面组；Router 中的跳转、Close、绑定了方法的 Button 编译为服务端按钮，Tabs 中的跳转编译为开关
-        const ancestors = (el: Element): Element[] => { const out: Element[] = []; for (let p = el.parent; p; p = p.parent) out.push(p); return out }
-        const contains = (a: Element, b: Element): boolean => { for (let p: Element | undefined = b; p; p = p.parent) if (p === a) return true; return false }
-        /** 元素所在的子页面（由内向外），可选只看某一组 */
-        const pagesAround = (el: Element): { group: Group, name: string }[] => ancestors(el).map((p) => pageOf.get(p)).filter((x): x is { group: Group, name: string } => !!x)
-        const describe = (el: NavButton) => (el instanceof Link ? `new Link('${el.groupName ? el.groupName + ':' : ''}${el.target}')` : `new ${el.constructor.name}()`)
-        const findGroup = (el: NavButton): Group => {
-            const candidates = groups.filter((g) => (!el.groupName || g.el.name === el.groupName) && (!(el instanceof Link) || g.order.includes(el.target)))
-            if (!candidates.length) throw new Error(`${id}：${describe(el)} 找不到所属的页面组${el instanceof Link ? `（没有含「${el.target}」的 Router / Tabs）` : ''}`)
-            // 元素所在的子页面属于某个候选组：取最近的那个
-            const own = pagesAround(el).find((p) => candidates.includes(p.group))
-            if (own) return own.group
-            // 公共部分：由内向外，第一层含有候选组的祖先决定
-            for (const a of ancestors(el)) {
-                const here = candidates.filter((g) => contains(a, g.el))
-                if (here.length === 1) return here[0]
-                if (here.length > 1) throw new Error(`${id}：${describe(el)} 可以属于多个页面组，请写成 new Link('组名:页名') 或 new ${el.constructor.name}('组名')（组名用页面组的 setName）`)
-            }
-            throw new Error(`${id}：${describe(el)} 找不到所属的页面组`)
-        }
-        const replace = (src: Element, dst: Element) => {
-            const parent = src.parent!
-            const i = parent.children.indexOf(src)
-            ;(parent.children as Element[])[i] = dst
-            dst.parent = parent
-            src.parent = undefined
-        }
-        const PLACE = ['anchor', 'offset', 'offsetX', 'offsetY', 'layer', 'visible', 'minSize', 'maxSize', 'grow'] as const
-        const place = (src: Element, dst: Element) => {
-            dst.name = src.name
-            for (const k of PLACE) if ((src.props as Record<string, unknown>)[k] !== undefined) (dst.props as Record<string, unknown>)[k] = (src.props as Record<string, unknown>)[k]
-            if (src.size !== undefined) dst.size = src.size
-        }
-        const take = (panel: Element): Element[] => { const items = [...panel.children]; for (const c of items) panel.remove(c); return items }
-        const serverButton = (src: Button, method: string, args: unknown[], page: string | undefined, selected?: Expr) => {
-            const index = alloc(), tag = `@b${index}|`, focusTag = `@b${index}|F`
-            const sb = new ScreenButton(index, tag, focusTag)
-            place(src, sb)
-            const d = take(src.default), h = take(src.hover), pr = take(src.pressed)
-            if (d.length) sb.default.add(...d)
-            if (h.length) sb.hover.add(...h)
-            if (pr.length) sb.pressed.add(...pr)
-            const always = [...src.children]
-            for (const c of always) src.remove(c)
-            if (always.length) sb.add(...always)
-            if (selected && src instanceof NavButton && src.selected.children.length) sb.add(new Panel().setSize(Size.full()).setVisible(selected).add(...take(src.selected)))
-            replace(src, sb)
-            manifest.buttons.push({ index, tag, focusTag, method, args, ...(page ? { page } : {}) })
-        }
-        const tabToggle = (src: NavButton, group: Group, target: string, step: boolean) => {
-            const t = group.pages.link(target).setSize(Size.full())
-            if (step) t.props.cuiTabsStep = true                        // 静态检查：客户端连续点击不可靠
-            const d = take(src.default), h = take(src.hover), sel = take(src.selected)
-            const selectedLook = sel.length ? sel : d.map((e) => e.clone())
-            t.unchecked.add(...d)
-            t.uncheckedHover.add(...(h.length ? h : d.map((e) => e.clone())))
-            t.checked.add(...selectedLook)
-            t.checkedHover.add(...selectedLook.map((e) => e.clone()))
-            const wrap = new Panel()
-            place(src, wrap)
-            const always = [...src.children]
-            for (const c of always) src.remove(c)
-            // Always-visible art belongs to the toggle's input subtree. Sibling
-            // images cover the toggle in preview hit testing and break links.
-            t.add(...always)
-            wrap.add(t)
-            replace(src, wrap)
-        }
-        const actions: Button[] = []
-        const collect = (el: Element) => { if (el instanceof Button && (el instanceof NavButton || el.binding)) actions.push(el); for (const c of kids(el)) collect(c) }
-        collect(root)
-        for (const el of actions) {
-            const routerPage = router && pagesAround(el).find((p) => p.group === router)?.name
-            if (!(el instanceof NavButton)) { serverButton(el, el.binding!.method, el.binding!.args, routerPage); continue }
-            const group = findGroup(el)
-            const ownPage = pagesAround(el).find((p) => p.group === group)?.name
-            const at = ownPage ? group.order.indexOf(ownPage) : -1
-            if (group.kind === 'router') {
-                // 子页面里的 Prev / Next：首页 / 末页编译时隐藏；公共部分的由运行时在不可用时隐藏
-                if ((el.nav === 'prev' && at === 0) || (el.nav === 'next' && at === group.order.length - 1)) { el.setVisible(false); continue }
-                const target = el instanceof Link ? el.target : undefined
-                serverButton(el, `__${el.nav}`, target ? [target] : [], ownPage, target ? group.pages.showing(target) : undefined)
-            } else {
-                if (el.nav === 'back') throw new Error(`${id}：选项卡（Tabs）中没有 Back：客户端不记录历史；需要返回时用 Router`)
-                if (el instanceof Link) { tabToggle(el, group, el.target, false); continue }
-                if (at < 0) throw new Error(`${id}：选项卡的公共部分不能放 new ${el.constructor.name}()：客户端不知道当前是哪一块，放进各块之中`)
-                const target = group.order[at + (el.nav === 'next' ? 1 : -1)]
-                if (!target) { el.setVisible(false); continue }
-                tabToggle(el, group, target, true)
-            }
-        }
-
-        // 4. Router：「原地不动」按钮（当前页没有被点中的按钮时接住点击），清单记子页面的顺序
+        // Router：「原地不动」按钮（当前页没有被点中的按钮时接住点击），清单记子页面的顺序
         if (router) {
             root.add(router.pages.stayButton())
             manifest.router = { pages: router.order }
@@ -475,17 +592,28 @@ export class Screen {
         return { root, manifest }
     }
 
+    /** @internal 动态图标只查当前显示的数据，允许联动包在运行时提供路径或编号。 */
+    _items(manifest: ScreenManifest): ItemSource | undefined {
+        const resolve = this.options.resolveItem
+        return resolve ? name => manifest.items?.[name] ?? resolve(name) : manifest.items
+    }
+
     /** 预览用的表单内容：数据的默认值按清单写进按钮（文字 = 标记 + 文字，图标），按钮写上标记 */
     previewForm(manifest = this.build().manifest): { buttons: string[], icons: string[] } {
         const buttons: string[] = [], icons: string[] = []
+        const own: Record<number, FormButtonSpec> = {}
+        const items = this._items(manifest)
         for (const d of manifest.data) {
             const values: unknown[] = d.kind === 'list' ? (d.default as unknown[]) : [d.default]
             d.slots.forEach((s, i) => {
                 const v = values[i]
-                if (v === undefined || v === null || v === false || v === '') return
-                if (v === true) { buttons[s.index] = s.tag; icons[s.index] = ''; return }
-                buttons[s.index] = s.tag + textOf(v); icons[s.index] = iconOf(v)
+                writeDataSlot(own, d, s, v instanceof Timer ? v.toJSON() : v, items)
             })
+            writeRanks(own, d.slots)
+        }
+        for (const [i, button] of Object.entries(own)) {
+            buttons[+i] = buttonTextOf(button)
+            icons[+i] = buttonIconOf(button) ?? ''
         }
         for (const p of manifest.progress ?? []) {
             buttons[p.index] = p.tag + p.default
@@ -512,7 +640,29 @@ export class Screen {
     }
 }
 
-/** 定义一个界面 */
-export function defineUI(options: ScreenOptions): Screen {
+type ViewRef<T> = T extends readonly unknown[] ? PropRef[] : PropRef
+type PageData<P, S, C extends Record<string, (...args: any[]) => unknown>, M, A extends string> =
+    { [K in keyof P]: P[K] extends { type: ArrayConstructor } ? PropRef[] : PropRef } &
+    { [K in keyof S]: ViewRef<S[K]> } &
+    { [K in keyof C]: ViewRef<ReturnType<C[K]>> } &
+    { [K in keyof M | A]: MethodRef }
+
+/** 定义一个界面。页面参数按数据声明推导，动作与方法均可交给 onClick。 */
+export function defineUI<
+    P extends NonNullable<ScreenOptions['props']> = {},
+    S extends Record<string, unknown> = {},
+    C extends NonNullable<ScreenOptions['computed']> = {},
+    M extends NonNullable<ScreenOptions['methods']> = {},
+    A extends string = never,
+>(options: Omit<ScreenOptions, 'props' | 'state' | 'computed' | 'methods' | 'actions' | 'page' | 'pocket'> & {
+    props?: P
+    state?(): S
+    computed?: ScreenOptions['computed'] & C & ThisType<any>
+    methods?: ScreenOptions['methods'] & M & ThisType<any>
+    actions?: readonly A[]
+    // 只从声明推导字段，避免独立的页面函数反向改变推断结果。
+    page(data: NoInfer<PageData<P, S, C, M, A>>): Element
+    pocket?(data: NoInfer<PageData<P, S, C, M, A>>): Element
+}): Screen {
     return new Screen(options)
 }

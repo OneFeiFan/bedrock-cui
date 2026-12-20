@@ -49,7 +49,7 @@ bedrock-cui 与 [sapdon](https://github.com/Meteage/sapdon) 配合使用：bedro
 
 ## 适用范围
 
-bedrock-cui 只用于服务端表单界面，不修改 HUD、物品栏等原版界面。DDUI（Ore UI 的数据驱动界面）目前不受支持。
+独立界面使用 JSON UI，支持国际版[服务端表单](how-it-works.md)和[网易画布](netease.md)，无需绑定实体。需要原生槽位时，另见[原生容器](container.md)。CUI 暂不采用 Ore UI 的 DDUI 表单。
 
 ## 学习路径
 

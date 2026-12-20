@@ -14,6 +14,9 @@
  * 并让需要「全部建完再算」的元素（如 Pages 的页面显示条件）在这时收尾。
  */
 import { _registerFormButtonFactory, DataRef, isExpr, propIndices, type Expr } from './expr.js'
+import type { LocalAction } from './local.js'
+import { wrapRows } from '../layout/wrap.js'
+import { checkDims, planGrid, track } from '../layout/grid.js'
 import type { Anim } from './anim.js'
 import type { Anchor, DragDirection, Dyn, Intrinsic, RGB, RNode, Size } from './node.js'
 import { Align, Anchor as AnchorValue, Color, Insets, Justify, Length, Size as SizeValue, Texture, TextStyle, Vec2, type LengthLike, type TextAlign } from './values.js'
@@ -60,6 +63,8 @@ export interface LayoutOptions {
     overflow?: boolean
     /** 在 grid 里的格位 [列, 行] */
     gridPos?: [number, number]
+    gridSpan?: [number, number]
+    alignSelf?: Align
     /** 最小 / 最大尺寸（min_size / max_size）：百分比尺寸在大屏 / 小屏上的上下限——响应式布局 */
     minSize?: [Size, Size]
     maxSize?: [Size, Size]
@@ -192,7 +197,7 @@ export abstract class Element {
     set clip(v: boolean) { this.props.clip = v || undefined }
     /** 能否交互（按钮 / 开关）：布尔或表达式 */
     get enabled(): boolean | Expr | undefined { return this.props.enabled }
-    set enabled(v: boolean | Expr | undefined) { this.props.enabled = v }
+    set enabled(v: boolean | Expr | undefined) { this.props.enabled = v instanceof DataRef ? v.present : v }
     /** 子孙不得越出本元素（含内边距）：静态检查 out-of-bounds */
     get contain(): boolean { return Boolean(this.props.contain) }
     set contain(v: boolean) { this.props.contain = v || undefined }
@@ -202,6 +207,14 @@ export abstract class Element {
     /** 在 grid 里的格位 [列, 行] */
     get gridPos(): [number, number] | undefined { return this.props.gridPos }
     set gridPos(v: [number, number] | undefined) { this.props.gridPos = v }
+    /** 在网格中占用的列数和行数 */
+    get gridSpan(): [number, number] | undefined { return this.props.gridSpan }
+    set gridSpan(v: [number, number] | undefined) { this.props.gridSpan = v }
+    setGridSpan(columns: number, rows = 1): this { this.gridSpan = [columns, rows]; return this }
+    /** 单独指定在 Row、Column 中的交叉轴对齐方式 */
+    get alignSelf(): Align | undefined { return this.props.alignSelf }
+    set alignSelf(v: Align | undefined) { this.props.alignSelf = v }
+    setAlignSelf(v: Align): this { this.alignSelf = v; return this }
     /** JSON UI 变量（$name → 值） */
     get variables(): Record<string, unknown> | undefined { return this.props.variables }
     set variables(v: Record<string, unknown> | undefined) {
@@ -217,6 +230,10 @@ export abstract class Element {
     setSize(a: SizeValue | LengthLike, b?: LengthLike): this {
         this.size = a instanceof SizeValue ? a : SizeValue.of(a, b ?? a)
         return this
+    }
+    /** 以父控件左上角为原点，设置左上角位置和尺寸 */
+    setRect(x: LengthLike, y: LengthLike, width: LengthLike, height: LengthLike): this {
+        return this.setAnchor(AnchorValue.TOP_LEFT).setOffset(x, y).setSize(width, height)
     }
     setWidth(w: LengthLike): this { this.size = (this.size ?? SizeValue.auto()).withWidth(w); return this }
     setHeight(h: LengthLike): this { this.size = (this.size ?? SizeValue.auto()).withHeight(h); return this }
@@ -264,7 +281,7 @@ export abstract class Element {
     /** 裁掉越出自身的子控件（clips_children） */
     setClip(on = true): this { this.props.clip = on || undefined; return this }
     /** 能否交互（按钮 / 开关）：布尔或表达式 */
-    setEnabled(v: boolean | Expr): this { this.props.enabled = v; return this }
+    setEnabled(v: boolean | Expr): this { this.enabled = v; return this }
     setPadding(v: Insets | number): this { this.padding = Insets.from(v); return this }
     /** 子孙不得越出本元素（含内边距）：静态检查 out-of-bounds */
     setContain(on = true): this { this.props.contain = on || undefined; return this }
@@ -356,7 +373,9 @@ export class Draggable extends Element {
     setDragContained(on = true): this { this.dragContained = on; return this }
 }
 
-/** 堆叠面板（stack_panel）：子控件沿一个方向依次排列 */
+/** 原生 stack_panel，保留子控件直接相邻的层级。
+ * @deprecated 常规横排和竖排请用 Row 和 Column。依赖原生层级时仍可使用 Stack。
+ */
 export class Stack extends Element {
     readonly type = 'stack' as const
     constructor(orientation?: 'vertical' | 'horizontal') { super(orientation ? { orientation } : {}) }
@@ -366,14 +385,51 @@ export class Stack extends Element {
     setOrientation(v: 'vertical' | 'horizontal'): this { this.orientation = v; return this }
 }
 
-/** 网格 */
+/** 网格。省略行数时按内容增加行，格高平分容器高度。 */
 export class Grid extends Element {
     readonly type = 'grid' as const
-    constructor(columns: number, rows: number) { super({ dims: [columns, rows] }) }
-    /** [列, 行] */
-    get dims(): [number, number] { return this.props.dims }
-    set dims(v: [number, number]) { this.props.dims = v }
-    setDims(columns: number, rows: number): this { this.dims = [columns, rows]; return this }
+    constructor(columns: number, rows?: number) { super(); this.dims = [columns, rows] }
+    /** [列, 行]，含自动排出的行数 */
+    get dims(): [number, number] {
+        const [cols, rows] = this.props.dims
+        return [cols, rows ?? planGrid(this.children, cols, undefined, this.name ?? 'Grid').rows]
+    }
+    set dims(v: [number, number?]) { checkDims(...v); this.props.dims = [...v] }
+    setDims(columns: number, rows?: number): this { this.dims = [columns, rows]; return this }
+    /** 列间距、行间距（像素） */
+    get gap(): [number, number] { return this.props.gridGap ?? [0, 0] }
+    set gap(v: [number, number]) {
+        if (!Array.isArray(v) || v.length !== 2 || !v.every(n => Number.isFinite(n) && n >= 0)) throw new Error('Grid 间距须为非负数')
+        this.props.gridGap = v
+    }
+    setGap(x: number, y = x): this { this.gap = [x, y]; return this }
+
+    /** @internal 不需要额外布局时保留原生 grid 和集合模板。 */
+    get _useCells(): boolean {
+        return this.props.dims[1] === undefined || !!this.props.gridGap || this.props.padding !== undefined ||
+            this.children.some(c => c.gridSpan !== undefined)
+    }
+
+    /** @internal 每个占用区域是一个独立面板，孩子仍能使用自己的尺寸、偏移和锚点。 */
+    _cells(path: string): RNode[] {
+        if (this.props.raw?.grid_item_template || this.props.raw?.collection_name) {
+            throw new Error(path + '：原生集合网格请指定行列数，在格子模板里设置内边距')
+        }
+        const [cols, fixed] = this.props.dims
+        const { cells, rows } = planGrid(this.children, cols, fixed, path)
+        const [gx, gy] = this.gap
+        return cells.map(({x, y, w, h}, i) => {
+            const name = 'cell' + i, cellPath = path + '/' + name
+            const [child] = snapshot([this.children[i]], cellPath)
+            delete child.props.gridPos
+            delete child.props.gridSpan
+            return { type: 'panel', name, path: cellPath, children: [child], props: {
+                anchor: 'top_left',
+                offset: [track(x, cols, gx), track(y, rows, gy)],
+                size: [track(w, cols, gx, true), track(h, rows, gy, true)],
+            } }
+        })
+    }
 }
 
 /** 图片 */
@@ -526,6 +582,22 @@ export function clickBinding(method: { readonly __method: string }, args: unknow
     return { method: method.__method, args }
 }
 
+/** 按钮的三态背景。悬停缺省沿用普通态，按下缺省沿用悬停态。 */
+export class ButtonStyle {
+    readonly default: Texture | Color
+    readonly hover: Texture | Color
+    readonly pressed: Texture | Color
+
+    constructor(states: { default: Texture | string | Color, hover?: Texture | string | Color, pressed?: Texture | string | Color }) {
+        const background = (v: Texture | string | Color) => v instanceof Color ? v : Texture.from(v)
+        this.default = background(states.default)
+        this.hover = background(states.hover ?? this.default)
+        this.pressed = background(states.pressed ?? this.hover)
+    }
+}
+
+class ButtonBackground extends Image {}
+
 /** 按钮：default / hover / pressed 三个状态面板，加上始终显示的子元素 */
 export class Button extends Element {
     readonly type = 'button' as const
@@ -534,6 +606,21 @@ export class Button extends Element {
     readonly pressed = statePanel()
     constructor() { super() }
     slots() { return { default: this.default, hover: this.hover, pressed: this.pressed } }
+    /** 设置三态背景。再次设置只替换背景，保留各状态的内容 */
+    setStyle(style: ButtonStyle): this {
+        for (const key of ['default', 'hover', 'pressed'] as const) {
+            const panel = this[key]
+            const old = panel.children.find(child => child instanceof ButtonBackground)
+            if (old) panel.remove(old)
+            const fill = style[key]
+            const background = new ButtonBackground(fill instanceof Color ? Texture.SOLID : fill)
+                .setSize(SizeValue.full()).setKeepRatio(false)
+            if (fill instanceof Color) background.setColor(fill)
+            background.parent = panel
+            panel.children.unshift(background)
+        }
+        return this
+    }
     /** 按下时发出的按钮事件（缺省 button.form_button_click） */
     get pressedName(): string | undefined { return this.props.pressedName }
     set pressedName(v: string | undefined) { this.props.pressedName = v }
@@ -548,17 +635,28 @@ export class Button extends Element {
     setFocusPrecedence(n: number): this { this.focusPrecedence = n; return this }
     /** @internal onClick() 绑定的方法与参数（界面构建时，绑定了方法的按钮编译为服务端按钮） */
     binding?: { method: string, args: unknown[] }
+    /** @internal 页面展开时转成客户端开关。 */
+    localAction?: LocalAction
     /**
      * 点击时调用界面的方法：onClick(buy) 或带参数 onClick(buy, '钻石')（参数须可写成 JSON）。
      * 方法从页面函数的参数中解构得到；不绑定方法的按钮只是界面内部的按钮
      */
-    onClick(method: { readonly __method: string }, ...args: unknown[]): this {
+    onClick(method: { readonly __method: string }, ...args: unknown[]): this
+    onClick(action: LocalAction): this
+    onClick(method: { readonly __method: string } | LocalAction, ...args: unknown[]): this {
+        if (method && typeof method === 'object' && '__local' in method) {
+            if (args.length) throw new Error('本地动作不接收额外参数，请使用 select(选项)')
+            this.localAction = method
+            this.binding = undefined
+            return this
+        }
         this.binding = clickBinding(method, args)
+        this.localAction = undefined
         return this
     }
     /** 仅预览：点击回调 */
     setOnPress(fn: () => void): this { this.props.onPress = fn; return this }
-    /** 同 setOnPress */
+    /** @deprecated 仅预览回调用 setOnPress()。页面动作用 onClick()。 */
     onPress(fn: () => void): this { return this.setOnPress(fn) }
 }
 
@@ -626,7 +724,7 @@ export class CollectionItem extends Element {
 
 /**
  * 弹性布局（现代前端的 flexbox）：Row 横排、Column 竖排。子控件沿主轴依次排列，支持
- *   间距 setGap、主轴分布 setJustify（START / CENTER / END / SPACE_BETWEEN）、交叉轴对齐 setAlign（START / CENTER / END / STRETCH）、
+ *   间距 setGap、主轴分布 setJustify（起点、居中、终点或均分空白）、交叉轴对齐 setAlign（START / CENTER / END / STRETCH）、
  *   子控件 setGrow()（平分剩余空间）、setMinSize / setMaxSize（上下限）。
  * 编译成 JSON UI 原生的 stack_panel + 百分比 / fill + 占位面板——**运行时随屏幕大小自适应**（不是在固定画布上算死的坐标）。
  * 每个子控件放进一个「槽位」面板：主轴尺寸取子控件的（伸展 = fill、按内容 = 100%c），交叉轴按对齐方式摆放。
@@ -638,38 +736,48 @@ export abstract class Flex extends Element {
     /** @internal 主轴按内容决定（Scroll 的内容：高度 = 子控件之和，超出部分滚动） */
     protected contentMain = false
     /** 子控件之间的间距（像素） */
-    gap = 0
+    get gap(): number { return this.props.gap ?? 0 }
+    set gap(v: number) { this.props.gap = v }
     /** 主轴方向的分布方式 */
-    justify: Justify = Justify.START
+    get justify(): Justify { return this.props.justify ?? Justify.START }
+    set justify(v: Justify) { this.props.justify = v }
     /** 交叉轴方向的对齐方式 */
-    align: Align = Align.STRETCH
+    get align(): Align { return this.props.align ?? Align.STRETCH }
+    set align(v: Align) { this.props.align = v }
     setGap(n: number): this { this.gap = n; return this }
     setJustify(j: Justify): this { this.justify = j; return this }
     setAlign(a: Align): this { this.align = a; return this }
 
     /** @internal 展开成 stack_panel + 槽位 + 占位（快照时调用；不改对象树，可以反复调用） */
-    _expand(path: string): RNode[] {
+    _expand(path: string, _props: LayoutOptions): RNode[] {
+        return [this.line(path, 'flex', this.children)]
+    }
+
+    protected line(path: string, name: string, elements: Element[], lineHeight?: number): RNode {
         const row = this.direction === 'row'
         const M = row ? 0 : 1, X = 1 - M
         const own = this.props.size as [Size, Size] | undefined
         const byContent = (v: Size | undefined) => typeof v === 'string' && /%c/.test(v)
-        const mainContent = this.contentMain || byContent(own?.[M]), crossContent = !this.contentMain && byContent(own?.[X])
-        const stackPath = `${path}/flex`
+        const mainContent = this.contentMain || byContent(own?.[M]), crossContent = lineHeight === undefined && !this.contentMain && byContent(own?.[X])
+        const stackPath = `${path}/${name}`
         const pair = (main: Size | undefined, cross: Size | undefined): [Size, Size] => (row ? [main ?? 'default', cross ?? 'default'] : [cross ?? 'default', main ?? 'default'])
         const spacer = (name: string, main: Size): RNode => ({ type: 'panel', name, path: `${stackPath}/${name}`, props: { size: pair(main, crossContent ? 0 : '100%') }, children: [] })
-        const anyGrow = this.children.some((c) => c.props.grow)
+        const anyGrow = elements.some((c) => c.props.grow || c.props.size?.[M] === 'fill')
         const justify = anyGrow ? Justify.START : this.justify      // 有伸展的子控件时剩余空间归它们（同 CSS）
         const items: RNode[] = []
         let n = 0
-        if (justify === Justify.END || justify === Justify.CENTER) items.push(spacer(`space${n++}`, 'fill'))
+        const space = () => items.push(spacer(`space${n++}`, 'fill'))
+        const edges = justify === Justify.CENTER || justify === Justify.SPACE_EVENLY || justify === Justify.SPACE_AROUND
+        if (justify === Justify.END || edges) space()
         const fixed = (v: Size | undefined) => v !== undefined && !(typeof v === 'string' && (/%c/.test(v) || v === 'default' || v === 'fill'))
         const crossAnchor: Record<Align, Anchor> = row
             ? { start: 'top_left', center: 'left_middle', end: 'bottom_left', stretch: 'top_left' }
             : { start: 'top_left', center: 'top_middle', end: 'top_right', stretch: 'top_left' }
-        this.children.forEach((child, i) => {
+        elements.forEach((child, i) => {
             if (i > 0) {
                 if (this.gap) items.push(spacer(`gap${i}`, this.gap))
-                if (justify === Justify.SPACE_BETWEEN) items.push(spacer(`space${n++}`, 'fill'))
+                if (justify === Justify.SPACE_BETWEEN || justify === Justify.SPACE_EVENLY) space()
+                if (justify === Justify.SPACE_AROUND) { space(); space() }
             }
             const slotPath = `${stackPath}/slot${i}`
             const [node] = snapshot([child], slotPath)
@@ -680,10 +788,12 @@ export abstract class Flex extends Element {
             const slotMain: Size = grow ? 'fill' : fixed(main) ? main! : '100%c'
             // 像素尺寸原样保留（FormButton 编译成正方形网格要知道边长）；百分比等改成占满槽位（槽位已经是那个尺寸）
             const childMain: Size | undefined = grow ? '100%' : typeof main === 'number' ? main : fixed(main) ? '100%' : main
-            const stretch = this.align === Align.STRETCH && !crossContent && (cross === undefined || cross === 'default')
+            const alignment = child.alignSelf ?? this.align
+            delete node.props.alignSelf
+            const stretch = alignment === Align.STRETCH && !crossContent && (cross === undefined || cross === 'default')
             const childCross: Size | undefined = stretch ? '100%' : cross
             if (childMain !== undefined || childCross !== undefined) node.props.size = pair(childMain, childCross)
-            node.props.anchor = crossAnchor[this.align]
+            node.props.anchor = crossAnchor[alignment]
             delete node.props.anchorFrom; delete node.props.anchorTo
             const slotProps: Record<string, unknown> = { size: pair(slotMain, crossContent ? '100%c' : '100%') }
             // 显示条件挂在槽位上（隐藏的子控件不占位置）；上下限也给槽位，主轴才会真的受限
@@ -692,14 +802,49 @@ export abstract class Flex extends Element {
             if (node.props.maxSize) slotProps.maxSize = node.props.maxSize
             items.push({ type: 'panel', name: `slot${i}`, path: slotPath, props: slotProps, children: [node] })
         })
-        if (justify === Justify.CENTER) items.push(spacer(`space${n++}`, 'fill'))
-        const stackSize = pair(mainContent ? '100%c' : '100%', crossContent ? '100%cm' : '100%')
-        return [{ type: 'stack', name: 'flex', path: stackPath, props: { orientation: row ? 'horizontal' : 'vertical', size: stackSize, anchor: 'top_left' }, children: items }]
+        if (edges) space()
+        const stackSize = pair(mainContent ? '100%c' : '100%', lineHeight ?? (crossContent ? '100%cm' : '100%'))
+        return { type: 'stack', name, path: stackPath, props: { orientation: row ? 'horizontal' : 'vertical', size: stackSize, anchor: 'top_left' }, children: items }
     }
 }
 
 /** 横排的弹性容器 */
-export class Row extends Flex { readonly direction = 'row' as const }
+export class Row extends Flex {
+    readonly direction = 'row' as const
+    /** 按给定的像素宽度在构建时分行 */
+    get wrap(): boolean { return this.props.wrap ?? false }
+    set wrap(v: boolean) { this.props.wrap = v }
+    setWrap(on = true): this { this.wrap = on; return this }
+    /** 行间距（像素），缺省沿用 gap */
+    get lineGap(): number { return this.props.lineGap ?? this.gap }
+    set lineGap(v: number) { this.props.lineGap = v }
+    setLineGap(n: number): this { this.lineGap = n; return this }
+
+    /** @internal */
+    override _expand(path: string, props: LayoutOptions): RNode[] {
+        if (!this.wrap) return super._expand(path, props)
+        const [width, height] = this.props.size ?? []
+        const pad = this.padding ?? Insets.NONE
+        const available = typeof width === 'number' ? width - pad.left - pad.right : NaN
+        if (![this.gap, this.lineGap].every(n => Number.isFinite(n) && n >= 0)) throw new Error(path + '：换行间距须为非负数')
+        const lines = wrapRows(this.children, available, this.gap, path)
+        const stackPath = path + '/flex'
+        const children: RNode[] = []
+        let total = 0
+        lines.forEach((line, i) => {
+            if (i && this.lineGap) {
+                children.push({ type: 'panel', name: 'gap' + i, path: stackPath + '/gap' + i,
+                    props: { size: ['100%', this.lineGap] }, children: [] })
+                total += this.lineGap
+            }
+            children.push(this.line(stackPath, 'line' + i, line.children, line.height))
+            total += line.height
+        })
+        if (height === 'default' || height === '100%c') props.size = [width, total + pad.top + pad.bottom]
+        return [{ type: 'stack', name: 'flex', path: stackPath,
+            props: { size: ['100%', '100%'], orientation: 'vertical', anchor: 'top_left' }, children }]
+    }
+}
 /** 竖排的弹性容器 */
 export class Column extends Flex { readonly direction = 'column' as const }
 
@@ -715,7 +860,7 @@ export class Scroll extends Flex {
 }
 
 const PREFIX: Record<Intrinsic, string> = {
-    panel: 'panel', stack: 'stack', grid: 'grid', image: 'image', label: 'label', button: 'button', toggle: 'toggle', collection_item: 'item', raw: 'raw', scroll: 'scroll', draggable: 'draggable',
+    panel: 'panel', stack: 'stack', grid: 'grid', image: 'image', item_renderer: 'item_renderer', label: 'label', button: 'button', toggle: 'toggle', collection_item: 'item', raw: 'raw', scroll: 'scroll', draggable: 'draggable',
 }
 
 function snapshot(list: Element[], parentPath: string, rootName?: string): RNode[] {
@@ -731,14 +876,16 @@ function snapshot(list: Element[], parentPath: string, rootName?: string): RNode
         if (el.type === 'label' && props.layer === undefined) props.layer = 1
         const inner = padding !== undefined ? `${path}/content` : path
         // 自己展开子树的元素（Row / Column / Scroll、Text）：快照时生成原生结构，不改对象树
-        const expand = (el as { _expand?: (path: string) => RNode[] })._expand
-        let children = typeof expand === 'function' ? expand.call(el, inner) : snapshot(el.children, inner)
+        const expand = (el as { _expand?: (path: string, props: LayoutOptions) => RNode[] })._expand
+        const cells = el instanceof Grid && el._useCells
+        let children = cells ? el._cells(inner) : typeof expand === 'function' ? expand.call(el, inner, props) : snapshot(el.children, inner)
+        if (cells) { delete props.dims; delete props.gridGap }
         if (padding !== undefined) {
             // 内边距 → 内层内容面板：尺寸 = 100% − 左右 / 上下，偏移 = [左, 上]
             const [l, t, r2, b] = typeof padding === 'number' ? [padding, padding, padding, padding] : padding
             children = [{ type: 'panel', name: 'content', path: `${path}/content`, props: { size: [`100% - ${l + r2}px`, `100% - ${t + b}px`], anchor: 'top_left', offset: [l, t], padded: true }, children }]
         }
-        const r: RNode = { type: el.type, name, path, props, children }
+        const r: RNode = { type: cells ? 'panel' : el.type, name, path, props, children }
         const slots = el.slots()
         if (slots) r.slots = Object.fromEntries(Object.entries(slots).map(([k, p]) => [k, snapshot(p.children, `${path}/${k}`)]))
         return wrapProp(r)
@@ -746,7 +893,7 @@ function snapshot(list: Element[], parentPath: string, rootName?: string): RNode
 }
 
 /** 位置与尺寸：包容器时移到容器上 */
-const GEOMETRY = ['size', 'anchor', 'anchorFrom', 'anchorTo', 'offset', 'gridPos', 'grow', 'minSize', 'maxSize'] as const
+export const GEOMETRY = ['size', 'anchor', 'anchorFrom', 'anchorTo', 'offset', 'gridPos', 'gridSpan', 'alignSelf', 'grow', 'minSize', 'maxSize'] as const
 
 /**
  * 使用了界面 prop 的控件：包上读取对应按钮的容器（集合 form_buttons 的第 index 项）。
@@ -764,10 +911,14 @@ function wrapProp(r: RNode): RNode {
     for (const k of GEOMETRY) if (k in inner) { outer[k] = inner[k]; delete inner[k] }
     inner.size = ['100%', '100%']
     inner.anchor = 'top_left'
-    const valuePath = `${r.path}/value`
+    // toggleState 按真实开关的名字查找，不能让包裹数据的集合项占用它。
+    const name = r.type === 'toggle' ? r.name : 'value'
+    const outerName = r.type === 'toggle' ? `${r.name}_data` : r.name
+    const path = r.path.slice(0, -r.name.length) + outerName
+    const valuePath = `${path}/${name}`
     const repath = (n: RNode, from: string, to: string): RNode => ({ ...n, path: to + n.path.slice(from.length), children: n.children.map((c) => repath(c, from, to)), ...(n.slots ? { slots: Object.fromEntries(Object.entries(n.slots).map(([k, list]) => [k, list.map((c) => repath(c, from, to))])) } : {}) })
-    const value = repath({ ...r, name: 'value', props: inner }, r.path, valuePath)
-    return { type: 'collection_item', name: r.name, path: r.path, props: outer, children: [value] }
+    const value = repath({ ...r, name, props: inner }, r.path, valuePath)
+    return { type: 'collection_item', name: outerName, path, props: outer, children: [value] }
 }
 
 /**

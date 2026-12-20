@@ -128,3 +128,46 @@ test('配置用界面数组：CuiApp 编译出清单（附翻页路由表）；�
     assert.ok(f.buttons.some((b) => /^@p\d+\|目录$/.test(b)) && f.buttons.some((b) => /^@p\d+\|1$/.test(b)), 'props 默认值与 state 初始值')
     assert.ok(f.buttons.includes(m.buttons[1].tag) && f.buttons.includes('stay|'), '起始页的 Next 与「原地不动」')
 })
+
+test('转换表单按钮时保留分开的锚点、格位与尺寸', () => {
+    const screen = defineUI({
+        id: 'cui_ui:position', actions: ['pick'],
+        page: ({ pick }) => new Page().add(new Button().onClick(pick)
+            .setPlacement(Anchor.TOP_RIGHT, Anchor.TOP_LEFT).setSize(20, 10).setOffset(-3, 2).setGridPos(2, 1)),
+    })
+    const [button] = screen.build().root.children
+    assert.equal(button.props.anchorFrom, 'top_right')
+    assert.equal(button.props.anchorTo, 'top_left')
+    assert.deepEqual(button.props.gridPos, [2, 1])
+    assert.deepEqual(button.normal.props.size, [20, 10])
+})
+
+test('构建时 computed 出错给出字段名和原因，保留空文字回退', t => {
+    const warn = t.mock.method(console, 'warn', () => {})
+    const { manifest } = defineUI({
+        id: 'cui_ui:bad_sample',
+        computed: { label() { throw new Error('missing player') } },
+        page: ({ label }) => new Page().add(new Label(label)),
+    }).build()
+    assert.equal(manifest.data[0].default, '')
+    assert.match(warn.mock.calls[0].arguments[0], /bad_sample.*computed.label.*missing player/)
+})
+
+test('国际版直接显示表单数据时保护纯数字，语言键保留原文', () => {
+    const screen = defineUI({
+        id: 'cui_ui:quantity', props: { qty: { type: String, default: '3' } },
+        page: ({ qty }) => new Panel().setSize(50, 20).add(
+            new Label(qty).setSize(20, 10),
+            new Label(qty).setSize(20, 10).setLocalize(),
+        ),
+    })
+    const { json } = compileNamespace('t', { root: screen.build().root })
+    const labels = node => node.type === 'label' ? [node]
+        : (node.controls ?? []).flatMap(entry => labels(Object.values(entry)[0]))
+    const [plain, localized] = labels(json.root)
+    assert.equal(plain.$t0_0, '§r')
+    assert.equal(plain.$t0_1, '@p0|')
+    assert.equal(plain.bindings.at(-1).source_property_name, '($t0_0 + (#form_button_text - $t0_1))')
+    assert.equal(localized.$t0_0, '@p0|')
+    assert.equal(localized.bindings.at(-1).source_property_name, '(#form_button_text - $t0_0)')
+})

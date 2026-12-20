@@ -123,9 +123,15 @@ export function decodePng(buf: Buffer): { width: number, height: number, data: U
             out[o] = palette![idx * 3]; out[o + 1] = palette![idx * 3 + 1]; out[o + 2] = palette![idx * 3 + 2]
             out[o + 3] = trns && idx < trns.length ? trns[idx] : 255
         } else if (ctype === 6) out.set(row.subarray(x * 4, x * 4 + 4), o)
-        else if (ctype === 2) { out.set(row.subarray(x * 3, x * 3 + 3), o); out[o + 3] = 255 }
+        else if (ctype === 2) {
+            out.set(row.subarray(x * 3, x * 3 + 3), o)
+            out[o + 3] = trns && trns.readUInt16BE(0) === out[o] && trns.readUInt16BE(2) === out[o + 1] && trns.readUInt16BE(4) === out[o + 2] ? 0 : 255
+        }
         else if (ctype === 4) { out[o] = out[o + 1] = out[o + 2] = row[x * 2]; out[o + 3] = row[x * 2 + 1] }
-        else { out[o] = out[o + 1] = out[o + 2] = row[x]; out[o + 3] = 255 }
+        else {
+            out[o] = out[o + 1] = out[o + 2] = row[x]
+            out[o + 3] = trns && trns.readUInt16BE(0) === row[x] ? 0 : 255
+        }
     }
     return { width, height, data: out }
 }

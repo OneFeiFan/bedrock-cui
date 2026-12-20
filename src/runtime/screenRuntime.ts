@@ -6,8 +6,10 @@
  * 玩家点击绑定了方法的按钮（Button().onClick）→ 调用 methods 中的方法 → 以新的 props 重新打开，刚才点击的按钮获得默认焦点（真机 1.36.0）；
  * 翻页按钮按路由表翻页；玩家关闭表单 → onClose，实例销毁。设计见 docs/design/screen-api.md。
  */
-import { _propDefault, type PropItem, type Screen, type ScreenManifest } from '../core/screen.js'
+import { _propDefault, writeDataSlot, type Screen, type ScreenManifest } from '../core/screen.js'
 import { buttonIconOf, pageTitle, pagingButtons, pagingResponse, type FormButtonSpec, type ServerPaging } from '../core/serverPagesShared.js'
+import { Effect, Signal } from '../core/reactivity.js'
+import { writeRanks } from '../core/item.js'
 import { progressPermille } from '../core/progress.js'
 
 /** 玩家（只用到 id；行为包中是游戏的 Player） */
@@ -23,6 +25,8 @@ export interface FormResult { canceled: boolean, selection?: number, cancelation
 export interface FormPlatform<P extends ScreenPlayer = ScreenPlayer> {
     /** 显示表单；onBusy 记录重试；isActive 为假时平台停止重试已关闭或已被替换的请求 */
     show(player: P, form: FormSpec, onBusy?: () => void, isActive?: () => boolean): Promise<FormResult>
+    /** 支持原位更新的平台可只接收变化的按钮。返回 false 时仍通过替换表单更新。 */
+    patch?(player: P, changes: readonly { index: number, text: string, icon?: string }[], length: number): boolean
     close?(player: P): void
     lockCamera?(player: P, on: boolean): void
     /** 安排在当前代码执行完后运行（合并队列的刷新；缺省微任务） */
@@ -35,6 +39,8 @@ export interface FormPlatform<P extends ScreenPlayer = ScreenPlayer> {
     now?(): number
     /** 逻辑中的 this.mc：游戏中为 @minecraft/server，浏览器预览中为模拟对象 */
     mc?: unknown
+    /** 运行时的数据提示，浏览器可显示在预览日志中。 */
+    warn?(message: string): void
     /** 逻辑发出了事件（在交给脚本的处理函数之前调用；浏览器预览用来写日志） */
     emitted?(player: P, event: string, args: unknown[]): void
 }
@@ -55,6 +61,8 @@ class Instance {
     warnedFrequent?: boolean
     /** 已经提示过总时长不一致的数据 */
     warnedTimer?: Set<string>
+    warnedLists?: Set<string>
+    warnedFields?: Set<string>
     /** 刚才点击的按钮的序号（重新打开时它获得默认焦点） */
     focus?: number
     closed = false
@@ -84,6 +92,11 @@ class Instance {
     shownAt = 0
     /** 最近一次显示之后状态有变化（没有变化的刷新可以跳过） */
     dirty = false
+    forceRefresh = false
+    readonly dependencies: Effect
+    shown?: FormSpec
+    /** 每个图文字段只保留上一次结果，其他字段变化时复用。实例关闭时一起释放。 */
+    private richText?: Map<number, { source: string, buttons: Record<number, FormButtonSpec> }>
 
     constructor(readonly screen: Screen, readonly manifest: Manifest, readonly player: ScreenPlayer, readonly runtime: ScreenRuntime) {
         const { state, computed = {}, methods = {}, props = {} } = screen.options
@@ -91,6 +104,7 @@ class Instance {
         const proxies = new WeakMap<object, object>()
         const originals = new WeakMap<object, object>()
         const changed = () => { this.dirty = true; runtime.enqueue(this) }
+        this.dependencies = new Effect(changed, true)
         const reactive = <T>(v: T): T => {
             if (!v || typeof v !== 'object') return v
             if (originals.has(v as object)) return v
@@ -122,7 +136,7 @@ class Instance {
                 if (typeof key === 'symbol') return undefined
                 if (key === 'player') return inst.player
                 if (key === 'close') return () => { if (!inst.closed) runtime.close(inst.screen, inst.player) }
-                if (key === 'refresh') return () => { inst.dirty = true; runtime.enqueue(inst) }
+                if (key === 'refresh') return () => { inst.forceRefresh = true; inst.dirty = true; runtime.enqueue(inst) }
                 // 事件总线：交给脚本中 screen.on(事件名, 处理函数) 登记的处理函数（合并队列中处理）
                 if (key === 'emit') return (event: string, ...args: unknown[]) => { inst.emits.push([event, args]); runtime.enqueue(inst) }
                 // 与界面生命周期绑定的定时器：界面关闭时自动取消；返回取消函数
@@ -160,7 +174,10 @@ class Instance {
 
     /** 一个 prop 的值：open() 传入的值，没有时取默认值 */
     propValue(name: string): unknown {
-        if (name in this.openProps) return this.openProps[name]
+        if (name in this.openProps) {
+            const v = this.openProps[name]
+            return v instanceof Signal ? v.value : v
+        }
         return _propDefault(this.screen.id, name, this.screen.options.props?.[name])
     }
 
@@ -173,20 +190,26 @@ class Instance {
 
     /** 按清单生成表单 */
     form(): FormSpec {
+        return this.dependencies.track(() => this.buildForm())
+    }
+
+    private buildForm(): FormSpec {
         const m = this.manifest
         const own: Record<number, FormButtonSpec> = {}
+        const items = this.screen._items(m)
         const valuesBySlot = m.progress?.length ? new Map<number, unknown>() : undefined
         for (const p of m.data) {
             const v = this.dataValue(p)
             const values = p.kind === 'list' ? (Array.isArray(v) ? v : []) : [v]
+            if (values.length > p.slots.length && !this.warnedLists?.has(p.name)) {
+                (this.warnedLists ??= new Set()).add(p.name)
+                console.warn(`[bedrock-cui] ${this.screen.id}：列表 ${p.name} 有 ${values.length} 项，只能显示前 ${p.slots.length} 项`)
+            }
             p.slots.forEach((s, i) => {
-                const x = values[i] as PropItem | boolean | undefined | null
+                const x = values[i]
                 valuesBySlot?.set(s.index, x)
-                // 没有值：false、null、undefined、空字符串（按钮文字留空，「有值」的判断为假）
-                if (x === undefined || x === null || x === false || x === '') return
-                if (x === true) { own[s.index] = s.tag; return }
                 // 计时器（Timer）：按当前时刻编码（I0 / R<千分比> / P<千分比> / D1000）
-                if (typeof (x as { encode?: unknown }).encode === 'function') {
+                if (x && typeof (x as { encode?: unknown }).encode === 'function') {
                     const t = x as unknown as { seconds: number, encode(now: number): string, isRunning(now: number): boolean, remaining(now: number): number }
                     const now = this.runtime.currentTime()
                     // 组件的速度按构建时的总时长决定：总时长不同时，进度条与倒计时会走得太快或太慢
@@ -198,9 +221,26 @@ class Instance {
                     // 进行中的计时器：记下最早结束的时刻，到时刷新一次（显示「完成」）
                     return
                 }
-                if (typeof x === 'string' || typeof x === 'number') { own[s.index] = s.tag + String(x); return }
-                own[s.index] = x.icon ? { text: s.tag + x.text, icon: x.icon } : s.tag + x.text
+                const cacheable = s.rich && typeof items !== 'function' && typeof x === 'string'
+                const cached = cacheable && this.richText?.get(s.index)
+                if (cached && cached.source === x) {
+                    Object.assign(own, cached.buttons)
+                    return
+                }
+                const buttons = cacheable ? {} : own
+                const issue = writeDataSlot(buttons, p, s, x, items)
+                if (cacheable) {
+                    (this.richText ??= new Map()).set(s.index, { source: x, buttons })
+                    Object.assign(own, buttons)
+                }
+                if (issue && !this.warnedFields?.has(p.name)) {
+                    (this.warnedFields ??= new Set()).add(p.name)
+                    const message = `[bedrock-cui] ${m.id}：${p.name} ${issue}`
+                    if (this.runtime.platform.warn) this.runtime.platform.warn(message)
+                    else console.warn(message)
+                }
             })
+            writeRanks(own, p.slots)
         }
         for (const p of m.progress ?? []) {
             const value = typeof p.value === 'number' ? p.value : valuesBySlot?.get(p.value.slot)
@@ -263,18 +303,24 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
     /** 某个玩家是否打开着这个界面 */
     isOpen(screen: Screen, player: P): boolean { return this.instances.get(player.id)?.screen.id === screen.id }
 
+    /** 合并属性，不会唤起已关闭的界面，也不会替换玩家正在看的其他页面。 */
+    patch(screen: Screen, player: P, props: Record<string, unknown>, options?: { defer?: boolean }): boolean {
+        const inst = this.instances.get(player.id)
+        if (!inst || inst.closed || inst.screen.id !== screen.id) return false
+        inst.openProps = { ...inst.openProps, ...props }
+        if (!options?.defer) {
+            inst.dirty = true
+            this.enqueue(inst)
+        }
+        return true
+    }
+
     /** 为玩家打开界面；props 为传给界面的数据（未传的取 computed 或默认值）。已打开时更新 props 并重新显示 */
     open(screen: Screen, player: P, props: Record<string, unknown> = {}): void {
         const manifest = this.manifests.get(screen.id)
         if (!manifest) throw new Error(`界面 ${screen.id} 没有登记清单：在行为包脚本的入口导入构建生成的 ./cui.generated.js`)
         const current = this.instances.get(player.id)
-        if (current?.screen.id === screen.id) {
-            // 已打开：合并新的 props，进入合并队列（与同一时刻的其他变化一起，只重新打开一次）
-            current.openProps = { ...current.openProps, ...props }
-            current.dirty = true
-            this.enqueue(current)
-            return
-        }
+        if (current?.screen.id === screen.id) { this.patch(screen, player, props); return }
         // 已有表单请求时保留原界面；按钮返回结果之后，可以直接打开另一个界面。
         if (current?.displayed) return
         const inst = new Instance(screen, manifest, player, this as unknown as ScreenRuntime)
@@ -308,6 +354,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
         inst.emits.length = 0
         this.log(inst, '关闭界面')
         // 清理中的某一步出错，仍继续取消定时器、解除视角锁定与执行 onClose。
+        inst.dependencies.stop()
         const cleanup = [...inst.timers, inst.stopDeferred,
             () => { if (ownsForm && displayed && !this.instances.has(player.id)) this.platform.close?.(player as P) },
             () => { if (ownsForm && !this.instances.has(player.id)) this.platform.lockCamera?.(player as P, false) },
@@ -387,14 +434,42 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
 
     private refresh(inst: Instance): void {
         if (inst.closed || inst.needsShow || !inst.displayed || !inst.dirty || inst.deferred) return
+        // 保留原生客户端的开关状态。能原位更新的平台仍立即接收变更。
+        const interaction = (inst.screen.options.updates ?? (inst.manifest.local ? 'interaction' : 'auto')) === 'interaction'
+        if (!inst.forceRefresh && interaction && !this.platform.patch) {
+            inst.dirty = false
+            return
+        }
         // 表单刚显示不久：推迟到安静下来（期间若玩家点击，重新打开时就带上了最新的状态，到时 dirty 为 false 就跳过）
-        const wait = this.quietMs - (this.now() - inst.shownAt)
+        const wait = this.platform.patch ? 0 : this.quietMs - (this.now() - inst.shownAt)
         if (wait > 0 && this.platform.timeout) {
             inst.deferred = true
             this.log(inst, `推迟刷新 ${Math.round(wait)} 毫秒`)
             inst.stopDeferred = this.platform.timeout(() => { inst.stopDeferred = undefined; inst.deferred = false; this.enqueue(inst) }, Math.max(1, Math.ceil(wait / 50)))
             return
         }
+        // 比较实际发给客户端的内容，包括 computed、进度、图标与空位。显式 refresh 保留重开语义。
+        const before = inst.shown
+        inst.dirty = false
+        const next = inst.form()
+        if (inst.closed) return
+        if (!inst.forceRefresh && before && before.title === next.title && before.body === next.body) {
+            const changes = []
+            for (let index = 0; index < next.buttons.length; index++) {
+                const a = before.buttons[index], b = next.buttons[index]
+                if (!a || a.text !== b.text || a.icon !== b.icon) changes.push({ index, ...b })
+            }
+            if (!changes.length && before.buttons.length === next.buttons.length) {
+                this.log(inst, '跳过刷新：表单内容相同')
+                return
+            }
+            if (this.platform.patch?.(inst.player as P, changes, next.buttons.length)) {
+                inst.shown = next
+                this.log(inst, `局部更新 ${changes.length} 个按钮`)
+                return
+            }
+        }
+        if (interaction && !inst.forceRefresh) return
         // 防护：点击以外的刷新过于频繁（例如每秒修改状态的倒计时）。每次刷新有约 150 毫秒的过渡，其间的点击会落空（真机 1.39–1.43）
         const now = this.now()
         inst.externalRefreshes = (inst.externalRefreshes ?? []).filter((t) => now - t < 10000)
@@ -404,10 +479,10 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             console.warn(`[bedrock-cui] ${inst.screen.id}：10 秒内因点击以外的原因刷新了 ${inst.externalRefreshes.length} 次。每次刷新要关闭并重新打开表单，过渡期间玩家的点击会落空。随时间连续变化的显示请用 Timer 与 ProgressBar，它由客户端的动画推进，计时期间不刷新`)
         }
         // 刷新：关闭当前表单，同一刻立即显示新表单（旧表单迟到的取消忽略、迟到的点击照常处理）
-        this.replaceNow(inst)
+        this.replaceNow(inst, next)
     }
 
-    private async show(inst: Instance): Promise<void> {
+    private async show(inst: Instance, prepared?: FormSpec): Promise<void> {
         if (inst.closed) return
         const gen = ++inst.gen
         try {
@@ -416,8 +491,10 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             const replace = inst.replacing
             inst.replacing = false
             this.log(inst, `显示 #${gen}${replace ? '（替换）' : ''}`)
-            const spec = inst.form()
+            inst.forceRefresh = false
+            const spec = prepared ?? inst.form()
             if (inst.closed) return
+            inst.shown = spec
             inst.displayed = true
             const r = await this.platform.show(inst.player as P, { ...spec, replace },
                 () => this.log(inst, `#${gen} 玩家正忙，重试`), () => !inst.closed && gen === inst.gen)
@@ -490,12 +567,12 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
     }
 
     /** 立即替换正在显示的表单（处理完旧表单上的点击后用） */
-    private replaceNow(inst: Instance): void {
+    private replaceNow(inst: Instance, prepared?: FormSpec): void {
         if (inst.closed) return
         inst.gen++
         inst.replacing = true
         this.log(inst, '替换：关闭旧表单')
         this.platform.close?.(inst.player as P)
-        void this.show(inst)
+        void this.show(inst, prepared)
     }
 }

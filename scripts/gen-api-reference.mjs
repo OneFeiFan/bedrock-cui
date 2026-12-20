@@ -24,23 +24,39 @@ const PAGES = [
             ['Panel', '容器，没有外观。子控件按各自的锚点与偏移定位。'],
             ['Image', '图片。支持九宫格、染色、透明度、取样区域与按比例裁剪。'],
             ['Label', '文字。未设置宽度时不折行，设置宽度后由游戏折行。'],
-            ['Stack', '子控件沿一个方向依次排列。'],
-            ['Grid', '网格。'],
-            ['Row', '横向的弹性布局：间距、主轴分布、交叉轴对齐、伸展。'],
-            ['Column', '纵向的弹性布局。'],
+            ['Flow', '等尺寸列表自动跳过空项，按列数换行，点击仍使用原始下标。'],
+            ['Row', '横向排列子控件，支持间距、对齐、伸展和按固定宽度换行。'],
+            ['Column', '纵向排列子控件，支持间距、对齐和伸展。'],
+            ['Grid', '按列排布子控件，可自动补行、设置间距和跨格。'],
+            ['Stack', '对应原生 stack_panel，供依赖直接子控件层级的布局使用。'],
             ['Scroll', '可滚动的区域，子控件纵向排列。'],
             ['Draggable', '可拖动的容器。累计位移保留在客户端，子按钮优先处理点击。'],
             ['Button', '按钮。外观由 default、hover、pressed 三个状态面板组成。'],
+            ['ButtonStyle', '普通、悬停和按下时的按钮背景，支持贴图和纯色。'],
+            ['ItemRenderer', '按名称、贴图、idAux 或页面数据切换物品外观。'],
+            ['RenderItem', 'ItemRenderer 接受的物品标识符、贴图、整数 idAux 或页面属性。'],
+            ['ItemCell', '显示物品图标和文字的按钮，空位仍可点击。'],
             ['Toggle', '开关。同组互斥；外观由四个状态面板组成。'],
 
             ['Raw', '原样输出的 JSON UI 元素。'],
         ]],
+        ['原生容器', [
+            ['ContainerPage', '原生方块容器的工作区，指定界面 id、标题和槽位总数。'],
+            ['SlotGrid', '从指定槽号开始按行排列的一组原生槽位。'],
+            ['Slot', '指定槽号的一个原生槽位。'],
+            ['compileContainer', '按目标版本生成方块配置和界面文件。'],
+            ['ContainerTarget', '编译目标，取 bedrock 或 netease。'],
+            ['CompiledContainer', '方块配置、界面文件和检查结果。'],
+        ]],
         ['组件', [
             ['Paragraph', '较长的文字。默认软换行：交给游戏折行，调整汉字与英文、数字交界处的间隔。'],
+            ['RichText', '国际版在运行时按宽度排列整段文字和行内图标。'],
+            ['RichTextOptions', 'RichText 的像素宽度、行数上限、图标数量上限和行间距。'],
             ['Text', '可插入行内图标的文字，由 bedrock-cui 排版。'],
         ]],
         ['图标', [
             ['InlineIcon', '行内图标，用于 Text。'],
+            ['icon', '在 Text 中插入物品、贴图或随页面数据切换的图标。'],
             ['GlyphSheet', '一张字形图（emoji 页 E2–F8），用于在运行期文字中显示图标。'],
             ['Glyph', 'GlyphSheet 中的一个图标，转换为字符串即其字符。'],
         ]],
@@ -57,7 +73,7 @@ const PAGES = [
             ['Align', '弹性布局交叉轴方向的对齐方式。'],
         ]],
         ['界面文件（defineUI）', [
-            ['defineUI', '定义一个界面：id、props、state、computed、methods、生命周期与根页面 page（页面函数）。返回的对象有 open / close / isOpen / on / off。'],
+            ['defineUI', '定义一个界面：id、props、state、computed、methods、生命周期与根页面 page（页面函数）。携带版可另写 pocket 页面函数。返回的对象有 open / patch / close / isOpen / on / off。'],
             ['PageFunction', '页面函数：参数是使用者在 props、state、computed、methods 中定义的名字，返回这一页的内容（通常是 Page）。'],
             ['Page', '一页内容；放在页面组中时缺省铺满页面组。'],
             ['Router', '一组子页面，由服务端切换（界面以那一页重新打开，鼠标不动也能连续点击）；startAt(名称)。每个界面最多一个。'],
@@ -69,9 +85,9 @@ const PAGES = [
             ['NavButton', 'Link、Back、Prev、Next 的共同父类：按钮的三个状态与 selected。'],
             ['Close', '关闭界面的按钮。'],
             ['PropSpec', 'props 中一项的声明：{ type, default, of, max }（同 Vue 的 props）。'],
-            ['Item', 'props 声明中的类型：文字与图标 { text, icon }。'],
+            ['Item', '用于声明物品属性，可传物品名、贴图路径、完整 idAux 或 { icon, text }。'],
             ['MethodRef', '视图中方法的引用（从视图参数中解构得到），用于 button().onClick(方法, …参数)。'],
-            ['Screen', 'defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。'],
+            ['Screen', 'defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、patch(玩家, 部分属性)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。'],
         ]],
         ['计时显示', [
             ['Timer', '记录开始时刻与总时长，驱动 ProgressBar 的动画。'],
@@ -84,10 +100,14 @@ const PAGES = [
             ['defineConfig', '定义项目配置（cui.config.mjs）：命名空间、界面、贴图目录、预览数据。bedrock-cui dev 与 useSapdon() 共用。'],
         ]],
         ['表达式与响应式', [
+            ['local', '在页面函数中创建客户端开关或单选组。'],
+            ['LocalAction', '交给 Button.onClick 的本地动作。'],
             ['toggleState', '某个开关是否选中的表达式。'],
             ['Expr', '表达式。编译为 JSON UI 的绑定，由游戏在运行时求值。'],
-            ['signal', '创建一个信号（可观察的值），用于向浏览器预览提供数据。'],
+            ['signal', '创建一个信号。界面读取的信号变化时，脚本端和网页预览自动安排更新。'],
             ['Signal', '信号。'],
+            ['batch', '合并一组信号写入，结束时通知订阅者。'],
+            ['computed', '由读取到的信号计算派生值。'],
         ]],
         ['编译与检查', [
         ]],
@@ -162,9 +182,9 @@ const PAGES = [
         ['预览', [
             ['mountPreview', '在网页元素中按游戏的规则绘制界面。'],
             ['runScreenInBrowser', '在浏览器中运行界面文件的逻辑（bedrock-cui dev 与手册网站的预览共用）：点击 → 方法 → 重新显示；游戏 API 为模拟对象。'],
-            ['ScreenPreviewOptions', 'runScreenInBrowser 的选项：清单、路由表、预览的表单数据、日志。'],
+            ['ScreenPreviewOptions', 'runScreenInBrowser 的选项包含清单、路由表、初始 props、表单数据、局部更新回调和日志。'],
         ]],
-        ['类型', [['PreviewOptions', 'mountPreview() 的选项。'], ['PreviewTexture', '预览使用的贴图：地址与贴图信息。'], ['Preview', 'mountPreview() 的返回值：表单数据的信号、resetToggles()、清除本地拖动位移的 resetDrags() 等。']]],
+        ['类型', [['PreviewOptions', 'mountPreview() 的选项。'], ['PreviewTexture', '预览使用的贴图：地址与贴图信息。'], ['Preview', 'mountPreview() 的返回值。用 inspectAt(x, y) 检查控件，用 resetToggles() 和 resetDrags() 重置状态，卸载时调用 dispose()。']]],
     ]]] },
     { file: 'api-dom.md', title: 'bedrock-cui/dom', intro: '网页输出：将组件树渲染为 HTML。', modules: [['bedrock-cui/dom', 'src/dom/index.ts', [
         ['渲染', [
@@ -182,18 +202,18 @@ const PAGES = [
 const INTERNAL = new Set([
     // 底层 API：CUI 内部使用（界面文件的 props 与 button() 代替它们），不出现在手册中
     'sampleAnims', 'AnimSample', 'DataKind','BEDROCK_COLORS', 'Effect', 'Flex', 'GLYPH_HEIGHT', 'GLYPH_TOP', 'NBSP_BREAK_WIDTH', 'NO_LINE_END', 'NO_LINE_START', 'PLAIN', 'SCROLLBAR',
-    'activeEffect', 'applyCode', 'asBool', 'batch', 'batchKey', 'boldExtra', 'buttonPayload', 'charWidth', 'compileExpr', 'drawOrder', 'evalExpr', 'evalOffset', 'evalTerms', 'finalize',
+    'activeEffect', 'applyCode', 'asBool', 'batchKey', 'boldExtra', 'buttonPayload', 'charWidth', 'compileExpr', 'drawOrder', 'evalExpr', 'evalOffset', 'evalTerms', 'finalize',
     'findBox', 'isAscii', 'isExpr', 'isWide', 'layout', 'layoutInline', 'lineWidth', 'lintLayout', 'lit', 'parseRich', 'parseSize', 'ref', 'registerGlyphWidth', 'richWidth',
     'stripFormat', 'styleCodes', 'unifontWidth', 'unregisterGlyph', 'usesChildren', 'usesSelf', 'usesUnifont', 'variable', 'walk', 'wrapDetailed',
     'buttonTextOf', 'buttonIconOf', 'PropRef', 'propIndices', '_setScreenRuntime', 'SOLID_TEXTURE', 'hasRefs',
     'decodePng', 'downscaleIcon', 'encodePng', 'inkOf', 'pngSize', 'runtimeFiles', 'drawText', 'PixelFonts',
     // 排版、编译与表达式内部的数据结构
     'SizeJson', 'AnchorName', 'Dyn', 'RGB', 'Intrinsic', 'RNode', 'Source', 'Op', 'ExprNode', 'Value', 'CompiledExpr', 'EvalEnv', 'TextureMeta', 'RunStyle', 'Run',
-    'Unit', 'Term', 'SizeSpec', 'UnitContext', 'Rect', 'Edges', 'Scope', 'LayoutEnv', 'Box', 'CompileResult', 'ServerFormFiles', 'TextPiece',
+    'Unit', 'Term', 'SizeSpec', 'UnitContext', 'Rect', 'Edges', 'Scope', 'LayoutEnv', 'Box', 'CompileOptions', 'CompileResult', 'ServerFormFiles', 'TextPiece',
     'LayoutOptions',
     'TextOptions',
     // 开发者用不到的底层（2026-11 手册审计：手册只写开发者用得上的内容）
-    'screenOf', 'compileNamespace', 'lint', 'escapeText', 'computed', 'effect', 'softWrapText', 'NBSP', 'LINE_HEIGHT', 'getMetricsProfile', 'ServerArrowRoute', 'PropItem', 'PropSlot', 'LintOptions', 'textureInfoFrom', 'renderGlyphSheet', 'mountDevtools', 'loadPixelFonts', 'cssLength', 'formatCodesToHtml'])
+    'screenOf', 'compileNamespace', 'lint', 'escapeText', 'effect', 'softWrapText', 'NBSP', 'LINE_HEIGHT', 'getMetricsProfile', 'ServerArrowRoute', 'PropItem', 'PropSlot', 'LintOptions', 'textureInfoFrom', 'renderGlyphSheet', 'mountDevtools', 'loadPixelFonts', 'cssLength', 'formatCodesToHtml'])
 
 const files = PAGES.flatMap((p) => p.modules.map(([, f]) => path.join(root, f)))
 const program = ts.createProgram(files, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, skipLibCheck: true })

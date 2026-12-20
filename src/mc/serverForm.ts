@@ -9,8 +9,7 @@
 import { form } from '../core/expr.js'
 import { Panel, Raw, type Element } from '../core/element.js'
 import { Anchor, Size } from '../core/values.js'
-import { compileNamespace, type CompileResult } from './compile.js'
-import type { LintOptions } from './lint.js'
+import { compileNamespace, type CompileOptions, type CompileResult } from './compile.js'
 
 export interface ServerFormPanel {
     /** 表单标题（脚本里 ActionFormData.title 用它）；必须以 prefix 开头 */
@@ -37,7 +36,7 @@ export function serverTitle(panelId: string, variant?: string): string {
     return variant ? `${panelId}/${variant}` : panelId
 }
 
-export interface ServerFormOptions extends LintOptions {
+export interface ServerFormOptions extends CompileOptions {
     /** UI 命名空间（文件名 ui/<namespace>.json） */
     namespace: string
     /** 隐藏原版长表单用的标题前缀，缺省 'cui_ui:' */

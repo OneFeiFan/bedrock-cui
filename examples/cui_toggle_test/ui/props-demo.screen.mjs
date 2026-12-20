@@ -1,7 +1,19 @@
 // 界面模型的真机验证：数据（props）、逻辑（state、computed、methods、onClose）与视图写在一个文件里
-import { Anchor, Button, Close, Color, defineUI, Image, Item, Label, Panel, ProgressBar, Size, Texture, Timer } from 'bedrock-cui'
+import { Anchor, Button, ButtonStyle, Close, Color, defineUI, Image, Item, ItemRenderer, Label, Page, ProgressBar, Size, Texture, Timer } from 'bedrock-cui'
 
 const INK = Color.hex('#3c2814')
+const style = new ButtonStyle({
+    default: Texture.of('textures/ui/purpleBorder').withNineslice(4),
+    hover: Color.hex('#6040a0'),
+})
+
+function action(handler, text, anchor, x) {
+    const button = new Button().onClick(handler).setStyle(style).setSize(70, 18).setAnchor(anchor).setOffset(x, -10)
+    button.default.add(new Label(text))
+    button.hover.add(new Label('§e' + text))
+    button.pressed.add(new Label('§e' + text))
+    return button
+}
 
 export default defineUI({
     id: 'cui_ui:props_demo',
@@ -34,36 +46,26 @@ export default defineUI({
 
     // ———— 视图：构建时运行 ————
 
-    page({ greeting, item, goods, vip, countdown, hello: helloIt, start: startIt, apple: appleIt }) {
-        // 一行：图标 + 文字（同一个 prop 用在两个控件上）
-        const row = (p, y) => [
-            new Image(p).setSize(16, 16).setAnchor(Anchor.TOP_LEFT).setOffset(12, y),
-            new Label(p).setColor(INK).setSize(150, 10).setAnchor(Anchor.TOP_LEFT).setOffset(34, y + 4),
+    page({ greeting, item, goods, vip, countdown, hello, start, apple }) {
+        // 同一个值同时提供物品外观和旁边的文字，纯文字项保留对齐。
+        const row = (value, y) => [
+            new ItemRenderer(value).setRect(12, y, 16, 16),
+            new Label(value).setColor(INK).setRect(34, y + 4, 150, 10),
         ]
-        const hello = new Button().onClick(helloIt).setSize(70, 18).setAnchor(Anchor.BOTTOM_LEFT).setOffset(12, -10)
-        hello.default.add(new Image('textures/ui/purpleBorder').setNineslice(4).setSize(Size.full()), new Label('点我'))
-        hello.hover.add(new Image(Texture.SOLID).setKeepRatio(false).setColor(Color.hex('#6040a0')).setSize(Size.full()), new Label('§e点我'))
-        const start = new Button().onClick(startIt).setSize(70, 18).setAnchor(Anchor.BOTTOM_RIGHT).setOffset(-12, -10)
-        start.default.add(new Image('textures/ui/purpleBorder').setNineslice(4).setSize(Size.full()), new Label('开始计时'))
-        start.hover.add(new Image(Texture.SOLID).setKeepRatio(false).setColor(Color.hex('#6040a0')).setSize(Size.full()), new Label('§e开始计时'))
-        // this.mc 的测试：给玩家一个苹果
-        const apple = new Button().onClick(appleIt).setSize(70, 18).setAnchor(Anchor.BOTTOM_CENTER).setOffset(0, -10)
-        apple.default.add(new Image('textures/ui/purpleBorder').setNineslice(4).setSize(Size.full()), new Label('给我苹果'))
-        apple.hover.add(new Image(Texture.SOLID).setColor(Color.hex('#6040a0')).setSize(Size.full()), new Label('§e给我苹果'))
         const close = new Close().setSize(12, 12).setAnchor(Anchor.TOP_RIGHT).setOffset(-6, 6)
         close.default.add(new Label('§4x'))
         close.hover.add(new Label('§cx'))
 
-        return new Panel().setSize(240, 170).add(
+        return new Page().setSize(240, 170).add(
             new Image('textures/ui/dialog_background_opaque').setSize(Size.full()),
             new Label(greeting).setColor(INK).setSize(200, 10).setAnchor(Anchor.TOP_LEFT).setOffset(12, 10),
             new Label('§6★ 会员').setSize(50, 10).setAnchor(Anchor.TOP_RIGHT).setOffset(-24, 10).setVisible(vip),
             ...row(item, 28),
             ...goods.flatMap((g, i) => row(g, 54 + i * 22)),
             new ProgressBar(countdown).setSize(90, 6).setAnchor(Anchor.BOTTOM_RIGHT).setOffset(-12, -32),
-            hello,
-            apple,
-            start,
+            action(hello, '点我', Anchor.BOTTOM_LEFT, 12),
+            action(apple, '给我苹果', Anchor.BOTTOM_CENTER, 0),
+            action(start, '开始计时', Anchor.BOTTOM_RIGHT, -12),
             close,
         )
     },
