@@ -62,12 +62,14 @@ const rewards = defineUI({
 
 - 回调在构建时为每个位置创建一个控件。每项的像素宽高要相同。把完整列表传给 `Flow`，需要过滤的项在数据中用 `null` 表示。
 - `columns` 是列数，设为 1 可得到竖向列表。`gap` 默认为 0，`lineGap` 默认沿用 `gap`。外框按最大项数预留，后面的控件不会随列表缩短而上移。
-- 国际版在显示表单时计算位置，每个列表项多用一个位置按钮。网易客户端在更新列表后重新计算位置。两端的点击参数保持原下标。
+- 国际版脚本在显示表单时计算行和列，每个列表项用两个额外的表单按钮传递坐标。同一列表按相同列数排版时共用这两个按钮。网易客户端在更新列表后重新计算位置。两端的点击参数保持原下标。
+
+两端都可以传入本地显示条件数组。例如 `new Flow([a.value, b.value], { columns: 2 }, (_, i) => new Label(names[i]).setSize(52, 12))` 只显示已勾选的项。单行或单列使用原版堆叠布局。多行多列按前面的可见项数计算位置，适合短列表。[原生容器](../container.md#读取真实槽位)里只排列说明和图标，真实槽位要保留固定的位置。
 
 <!-- api: Flow -->
 **创建**
 
-- `new Flow(items: readonly PropRef[], options: { columns: number, gap?: number, lineGap?: number }, render: (item: PropRef, index: number) => Element)`
+- `new Flow(items: readonly T[], options: { columns: number, gap?: number, lineGap?: number }, render: (item: T, index: number) => Element)`
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

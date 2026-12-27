@@ -14,9 +14,10 @@
 import { registerGlyphWidth } from '../font/metrics.js'
 import { DataRef, type ItemBinding, type PropRef } from './expr.js'
 import { Texture } from './values.js'
+import { SlotItem } from './slotData.js'
 
 export type InlineIconSize = 8 | 16
-type InlineSource = Texture | string | number | ItemBinding
+type InlineSource = Texture | string | number | ItemBinding | SlotItem
 
 export class InlineIcon {
     private static readonly bySource = new Map<string, InlineIcon>()
@@ -67,8 +68,9 @@ export class InlineIcon {
     static within(text: string): boolean { for (const ch of text) if (InlineIcon.byMarker.has(ch)) return true; return false }
 }
 
-/** 在 Text 的模板字符串里插入物品、贴图或随页面数据切换的图标。 */
-export function icon(source: Texture | string | number | PropRef, size: InlineIconSize = 8, gap = 1): InlineIcon {
+/** 在 Text 中插入物品、贴图或随页面数据及原生槽位变化的图标。 */
+export function icon(source: Texture | string | number | PropRef | SlotItem, size: InlineIconSize = 8, gap = 1): InlineIcon {
+    if (source instanceof SlotItem) return InlineIcon._from(source, size, gap)
     if (source instanceof DataRef) return InlineIcon._from(source._itemBinding, size, gap)
     if (typeof source === 'number' || (typeof source === 'string' && source.includes(':'))) {
         return InlineIcon._from(source, size, gap)

@@ -2,8 +2,9 @@ import { Element, Image, _snapshot, type LayoutOptions } from '../core/element.j
 import { DataRef, type ItemBinding, type PropRef } from '../core/expr.js'
 import { Texture } from '../core/values.js'
 import { blocks } from '../core/item.js'
+import { SlotItem } from '../core/slotData.js'
 
-export type RenderItem = string | number | Texture | PropRef
+export type RenderItem = string | number | Texture | PropRef | SlotItem
 
 /** @internal 两个编译目标只接受完整的有符号 idAux，不推断物品注册顺序。 */
 export function checkIdAux(value: number): number {
@@ -13,7 +14,7 @@ export function checkIdAux(value: number): number {
     return value
 }
 
-/** 在普通页面或按钮内显示游戏的物品外观，无需容器或库存。 */
+/** 显示物品外观。原生容器也可传入 slot(i).item 显示该格的只读镜像。 */
 export class ItemRenderer extends Element {
     private mixed?: ItemBinding
     get type(): 'panel' | 'image' | 'item_renderer' {
@@ -31,6 +32,7 @@ export class ItemRenderer extends Element {
     /** 物品标识符、贴图、完整 idAux 或随页面数据切换的图标 */
     get item(): RenderItem { return this.source }
     set item(value: RenderItem) {
+        delete this.props.itemRendererData
         if (value instanceof Texture || (typeof value === 'string' && value.startsWith('textures/'))) {
             this.mixed = undefined
             delete this.props.itemIdAux
@@ -46,7 +48,11 @@ export class ItemRenderer extends Element {
             // 保留原版预览和未提供项目映射时的默认值。
             this.props.itemIdAux = blocks[value as keyof typeof blocks]
         } else {
-            if (value instanceof DataRef) this.bind(value._itemBinding)
+            if (value instanceof SlotItem) {
+                this.mixed = undefined
+                delete this.props.itemIdAux
+                this.props.itemRendererData = value.data
+            } else if (value instanceof DataRef) this.bind(value._itemBinding)
             else {
                 this.props.itemIdAux = checkIdAux(value)
                 this.mixed = undefined

@@ -31,6 +31,8 @@ export interface FormPlatform<P extends ScreenPlayer = ScreenPlayer> {
     lockCamera?(player: P, on: boolean): void
     /** 安排在当前代码执行完后运行（合并队列的刷新；缺省微任务） */
     schedule?(fn: () => void): void
+    /** 本轮界面更新结束后的调度。浏览器使用动画帧，游戏使用脚本调度。 */
+    nextTick?(fn: () => void): void
     /** 每隔 ticks 刻执行一次；返回取消函数 */
     interval?(fn: () => void, ticks: number): () => void
     /** ticks 刻后执行一次；返回取消函数 */
@@ -78,6 +80,7 @@ class Instance {
     /** 点击与事件处理串行执行；等待表单结果不占用队列 */
     actions: (() => void | Promise<void>)[] = []
     processing = false
+    callbacks: (() => void)[] = []
     /** 一批点击处理完后，只以最终状态重新显示一次 */
     needsShow = false
     /** this.emit() 发出、尚未交给脚本处理的事件 */
@@ -136,6 +139,7 @@ class Instance {
                 if (typeof key === 'symbol') return undefined
                 if (key === 'player') return inst.player
                 if (key === 'close') return () => { if (!inst.closed) runtime.close(inst.screen, inst.player) }
+                if (key === 'nextTick') return (fn: () => void) => !inst.closed && runtime.nextTick(screen, player, fn)
                 if (key === 'refresh') return () => { inst.forceRefresh = true; inst.dirty = true; runtime.enqueue(inst) }
                 // 事件总线：交给脚本中 screen.on(事件名, 处理函数) 登记的处理函数（合并队列中处理）
                 if (key === 'emit') return (event: string, ...args: unknown[]) => { inst.emits.push([event, args]); runtime.enqueue(inst) }
@@ -300,13 +304,37 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
         for (const [id, m] of Object.entries(manifests)) this.manifests.set(id, m)
     }
 
-    /** 某个玩家是否打开着这个界面 */
-    isOpen(screen: Screen, player: P): boolean { return this.instances.get(player.id)?.screen.id === screen.id }
+    /** 清单由 id 查找，运行中的界面属于打开它的 Screen 对象。 */
+    isOpen(screen: Screen, player: P): boolean { return this.instances.get(player.id)?.screen === screen }
+
+    /** 等待本次动作、异步事件及合并更新，随后只执行一次。 */
+    nextTick(screen: Screen, player: ScreenPlayer, callback: () => void): boolean {
+        const inst = this.instances.get(player.id)
+        if (!inst || inst.closed || inst.screen !== screen) return false
+        inst.callbacks.push(callback)
+        this.enqueue(inst)
+        return true
+    }
+
+    private scheduleCallbacks(inst: Instance) {
+        if (!inst.callbacks.length || inst.closed || inst.deferred) return
+        const callbacks = inst.callbacks.splice(0)
+        const run = () => {
+            for (const cb of callbacks) {
+                if (inst.closed) break
+                try { Promise.resolve(cb.call(inst.ctx)).catch(e => this.warn(inst, e)) }
+                catch (e) { this.warn(inst, e) }
+            }
+        }
+        if (this.platform.nextTick) this.platform.nextTick(run)
+        else if (this.platform.schedule) this.platform.schedule(run)
+        else void Promise.resolve().then(run)
+    }
 
     /** 合并属性，不会唤起已关闭的界面，也不会替换玩家正在看的其他页面。 */
     patch(screen: Screen, player: P, props: Record<string, unknown>, options?: { defer?: boolean }): boolean {
         const inst = this.instances.get(player.id)
-        if (!inst || inst.closed || inst.screen.id !== screen.id) return false
+        if (!inst || inst.closed || inst.screen !== screen) return false
         inst.openProps = { ...inst.openProps, ...props }
         if (!options?.defer) {
             inst.dirty = true
@@ -320,7 +348,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
         const manifest = this.manifests.get(screen.id)
         if (!manifest) throw new Error(`界面 ${screen.id} 没有登记清单：在行为包脚本的入口导入构建生成的 ./cui.generated.js`)
         const current = this.instances.get(player.id)
-        if (current?.screen.id === screen.id) { this.patch(screen, player, props); return }
+        if (current?.screen === screen) { this.patch(screen, player, props); return }
         // 已有表单请求时保留原界面；按钮返回结果之后，可以直接打开另一个界面。
         if (current?.displayed) return
         const inst = new Instance(screen, manifest, player, this as unknown as ScreenRuntime)
@@ -339,7 +367,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
     /** 关闭界面（onClose 之后实例销毁） */
     close(screen: Screen, player: ScreenPlayer): void {
         const inst = this.instances.get(player.id)
-        if (inst?.screen.id === screen.id) this.dispose(inst)
+        if (inst?.screen === screen) this.dispose(inst)
     }
 
     private dispose(inst: Instance): void {
@@ -351,6 +379,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
         inst.displayed = false
         inst.gen++
         inst.actions.length = 0
+        inst.callbacks.length = 0
         inst.emits.length = 0
         this.log(inst, '关闭界面')
         // 清理中的某一步出错，仍继续取消定时器、解除视角锁定与执行 onClose。
@@ -410,6 +439,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
                 inst.busy = false
                 inst.processing = false
                 if (!inst.closed && (inst.emits.length || (inst.dirty && inst.displayed && !inst.deferred))) this.enqueue(inst)
+                else this.scheduleCallbacks(inst)
             }
         })()
     }
@@ -478,7 +508,6 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             inst.warnedFrequent = true
             console.warn(`[bedrock-cui] ${inst.screen.id}：10 秒内因点击以外的原因刷新了 ${inst.externalRefreshes.length} 次。每次刷新要关闭并重新打开表单，过渡期间玩家的点击会落空。随时间连续变化的显示请用 Timer 与 ProgressBar，它由客户端的动画推进，计时期间不刷新`)
         }
-        // 刷新：关闭当前表单，同一刻立即显示新表单（旧表单迟到的取消忽略、迟到的点击照常处理）
         this.replaceNow(inst, next)
     }
 
@@ -503,10 +532,8 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             if (!stale) inst.displayed = false
             if (inst.closed) return
             const clicked = !r.canceled && r.selection !== undefined
-            if (stale) {
-                // 旧表单的取消是刷新自己关的，忽略；旧表单上的点击照常处理，再刷新正在显示的表单（真机 1.39.0：忽略点击会丢掉约一半）
-                if (!clicked) return
-            }
+            // 刷新会取消旧表单，保留玩家在替换前已经点下的按钮。
+            if (stale && !clicked) return
             if (!clicked) { this.dispose(inst); return }
             this.run(inst, async () => {
                 if (await this.handle(inst, r.selection!)) inst.needsShow = true
@@ -529,7 +556,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             if (next.kind !== 'own') { inst.page = next.page; inst.dir = next.dir; inst.focus = undefined; return true }
             index = next.index
         }
-        const b = m.buttons.find((x) => x.index === index)
+        const b = m.buttons.find(button => button.index === index)
         if (b) {
             inst.focus = b.index
             if (b.method === '__close') { this.close(inst.screen, inst.player); return false }

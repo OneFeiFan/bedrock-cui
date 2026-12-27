@@ -61,7 +61,7 @@ panel.add(
 
 | 方法 | 说明 |
 |---|---|
-| `add(...items: Addable[])` | 加子元素（字符串 = Label） |
+| `add(...items: Addable[])` | 加子元素，字符串转为 Label，嵌套数组按顺序展开 |
 | `clone()` | 深拷贝（子元素、状态面板、实例上引用的子元素都换成新副本；表达式是不可变的，共用） |
 | `remove(el: Element)` |  |
 | `set(props: Record<string, unknown>)` | 一次设置多项：`el.set({ size: Size.full(), layer: 2, color: Color.WHITE })` |

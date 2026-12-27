@@ -2,6 +2,14 @@
 
 构建把界面编译进资源包，把脚本打包进行为包；打包把两个包合成一个可以安装的 `.mcaddon` 文件。本节介绍构建的过程、构建入口、UUID 与脚本的类型检查。
 
+## 最低游戏版本
+
+国际版最低支持 **26.70**。从这个版本起，[自定义方块容器](container.md)可直接使用 `minecraft:block_entity.container`，无需开启实验功能。自定义容器的 JSON UI 布局仍需在目标游戏版本上验证。
+
+`bedrock-cui create` 会在新项目的 `mod.info` 中写入 `"min_engine_version": "1.26.70"`。升级已有国际版项目时，请保留更高的版本要求。若旧值偏低，更新后重新生成行为包和资源包，检查两份 `manifest.json` 的 `header.min_engine_version` 均为 `[1, 26, 70]` 或更高。sapdon 可能复用已有的输出清单。
+
+网易版按项目所用的 ModSDK 接口选择版本。[原生容器示例](../../examples/native_container/build.mjs)的网易包保留 `[1, 21, 0]`。只导出 UI 文件时，宿主项目负责设置清单。
+
 ## 构建
 
 ```bash

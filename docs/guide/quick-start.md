@@ -2,9 +2,13 @@
 
 本节演示创建项目、在浏览器中预览界面、构建附加包并在游戏中打开的完整流程。界面怎样显示在游戏中，见[工作原理](how-it-works.md)。
 
+想先试用现有页面，可以从[仓库示例](../../examples/README.md)选择一个。入门可看活动公告和两页小书，物品交互可对照点选表单与原生木桶。
+
 ## 安装
 
-需要 Node.js 22.12 或更高版本。bedrock-cui 有两种安装方式：
+开发环境需要 Node.js 22.12 或更高版本。在国际版游戏中运行需要 **26.70 或更高版本**。网易版的要求见[网易版](netease.md)。已有项目升级时请核对[最低游戏版本](packaging.md#最低游戏版本)。
+
+bedrock-cui 有两种安装方式：
 
 - **新建项目**：用命令行创建一个已经配置好的项目（一个使用 bedrock-cui 的 [sapdon](https://github.com/Meteage/sapdon) 项目），附带一个示例界面。本节使用这种方式。
 - **加入已有的 sapdon 项目**：在项目中执行 `npm install bedrock-cui`，再添加配置文件，见[在 sapdon 中使用](sapdon.md)。

@@ -50,7 +50,14 @@ test('国际版切换示例在主图、行内、物品格复用数据，回到�
         assert.equal(buttons[index], count ? tag + count : '')
         assert.equal(buttons[native.index], native.tag + (typeof source === 'number' ? source : 0))
         assert.equal(icons[index], typeof source === 'string' ? source : '')
-        assert.deepEqual(visible(nodes, buttons, icons), source ? [16, 24, 48].map(w => [w, source]) : [])
+        // 空位保留格底和按钮，三处物品外观必须同时消失。
+        const expected = [
+            [26, 'textures/ui/cell_image'],
+            [110, 'textures/ui/button_borderless_light'],
+            [210, 'textures/ui/dialog_background_opaque'],
+        ]
+        if (source) for (const side of [16, 24, 48]) expected.push([side, source])
+        assert.deepEqual(visible(nodes, buttons, icons), expected.sort(([a], [b]) => a - b))
     }
     check(cube, '3')
     for (const [button, source, count] of [

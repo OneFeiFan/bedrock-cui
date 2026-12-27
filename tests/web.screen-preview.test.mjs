@@ -31,6 +31,33 @@ function preview(options = {}) {
     return { runner, click, closes, shows, nextShow: () => new Promise(resolve => { nextShow = resolve }) }
 }
 
+test('nextTick 在预览更新后的动画帧运行，停止预览取消待执行的回调', async t => {
+    const frames = [], counts = []
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')
+    globalThis.requestAnimationFrame = fn => frames.push(fn)
+    t.after(() => {
+        if (original) Object.defineProperty(globalThis, 'requestAnimationFrame', original)
+        else delete globalThis.requestAnimationFrame
+    })
+    const h = preview({ methods: {
+        change() {
+            this.count++
+            this.nextTick(() => counts.push(this.count))
+        },
+        leave() { this.close() },
+    } })
+    t.after(() => h.runner.stop())
+    await h.click('change')
+    assert.equal(h.shows.length, 2)
+    assert.deepEqual(counts, [])
+    frames.shift()()
+    assert.deepEqual(counts, [1])
+    await h.click('change')
+    h.runner.stop()
+    frames.shift()()
+    assert.deepEqual(counts, [1])
+})
+
 test('browser screen lifecycle: Close reports closure once and rejects further clicks', async t => {
     const h = preview()
     t.after(() => h.runner.stop())

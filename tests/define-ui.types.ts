@@ -1,4 +1,4 @@
-import { local, signal, Flow, RichText, defineUI, Page, Item, Button, Label, Grid, Text, icon, InlineIcon, ItemRenderer, Row, Align, Justify, type ScreenOptions } from 'bedrock-cui'
+import { compileContainer, ContainerPage, defineContainer, Panel, ProgressBar, Slot, ItemCell, local, signal, Flow, RichText, defineUI, Page, Item, Button, Label, Grid, Text, icon, InlineIcon, ItemRenderer, Row, Align, Justify, type ScreenOptions } from 'bedrock-cui'
 
 defineUI({
     id: 'cui_ui:types',
@@ -21,8 +21,67 @@ defineUI({ id: 'cui_ui:empty',
     // @ts-expect-error 未声明的属性
     page: ({ typo }) => new Label(typo),
 })
+const reactiveBox = defineContainer({
+    id: 'reactive', title: '清单', slotCount: 1,
+    page(profile) {
+        const mark = local(false)
+        return new Panel().setSize(profile === 'classic' ? 120 : 160, 40).add(
+            new Slot(0), new Button().setRect(28, 0, 60, 18).onClick(mark.toggle),
+            new ProgressBar(mark.value.times(1), 1).setRect(28, 22, 60, 5))
+    },
+})
+const png: Uint8Array = compileContainer(reactiveBox, 'netease').textures['textures/bedrock_cui/solid.png']
+const monitor = defineContainer({
+    id: 'meter', title: '工具', slotCount: 1,
+    page(profile, slot) {
+        const tool = slot(0)
+        const { value, max, visible } = tool.durability
+        return new Panel().setSize(120, 60).add(new Slot(0),
+            new ItemRenderer(tool.item), new Label(tool.countText),
+            new ProgressBar(value, max).setVisible(visible), ProgressBar.timed(5),
+            new Flow([visible, tool.selected], { columns: 2 }, condition => new Label('X').setVisible(condition)),
+            new RichText({ when: visible, then: `${icon(tool.item)}`, else: '无' }, {width: 48}))
+    },
+})
+compileContainer(monitor, 'netease', 'standalone', { items: { 'demo:chip': 'textures/demo/chip' } })
+const box = new ContainerPage('box', '盒', 2)
+compileContainer(box, 'bedrock').block.components
+box.renderSlots(index => new Label(index.toString()))
+// @ts-expect-error 内容函数需要返回一个控件
+box.renderSlots(index => index)
+// @ts-expect-error 编译原生容器不会生成物品转移表单
+compileContainer(box, 'bedrock', 'form')
+const standalone = compileContainer(box, 'netease', 'standalone')
+standalone.screenName.toUpperCase()
+// @ts-expect-error 独立画布不生成方块
+standalone.block
+// @ts-expect-error 国际版正式版没有独立原生容器
+compileContainer(box, 'bedrock', 'standalone')
+defineUI({
+    id: 'cui_ui:cell_types',
+    props: { icon: { type: Item }, selected: { type: Number } },
+    page: ({ icon, selected }) => new ItemCell(icon).setSlotStyle(selected.number.eq(0)),
+})
+
 declare const existing: ScreenOptions
 defineUI(existing)
+
+defineUI({
+    id: 'cui_ui:groups',
+    props: { title: String, ready: Boolean, count: Number, badge: Item, tags: { type: Array, max: 2 } },
+    actions: ['join'],
+    page({ title, ...rest }) {
+        // @ts-expect-error 直接声明的文字属性仍是占位值
+        title.map(String)
+        return new Page().add(new Label(title).setVisible(rest.ready),
+            [rest.tags.map(tag => new Label(tag)), false, null, ['报名']] as const,
+            new Button().onClick(rest.join).add(new ItemRenderer(rest.badge), new Label(rest.count)))
+    },
+})
+defineUI({ id: 'cui_ui:invalid_list',
+    // @ts-expect-error 列表须写 max
+    props: { names: Array }, page: () => new Page(),
+})
 
 function detached({ coinText, buy }: { coinText: any, buy: any }) {
     return new Page().add(new Label(coinText), new Button().onClick(buy))

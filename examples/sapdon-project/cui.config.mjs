@@ -6,8 +6,8 @@ export default defineConfig({
     namespace: 'book',
     // 项目中的界面
     screens: [book],
-    // 贴图所在的资源包目录（预览与静态检查读取）
-    textures: ['res'],
+    // 仓库内的网页预览使用本地原版贴图。游戏直接读取原版资源。
+    textures: ['res', '../cui_toggle_test/vanilla'],
     // 预览区域的大小
     preview: { viewport: [320, 200] },
 })

@@ -26,7 +26,7 @@ export function local(initial: number): Choice<number>
 export function local(initial: string): Choice<string>
 export function local(initial: boolean | number | string): Switch | Choice<number | string> {
     const scope = current
-    if (!scope) throw new Error('请在 defineUI 的页面函数内调用 local()')
+    if (!scope) throw new Error('请在 defineUI 或 defineContainer 的页面函数内调用 local()')
     const group = scope.prefix + '_' + scope.groups++
     const options = new Map<string | number | boolean, LocalAction>()
     const action = (value: typeof initial) => {
@@ -77,10 +77,11 @@ function asToggle(src: Button, action: LocalAction) {
 }
 
 /** @internal 每次构建重新分配名字。嵌套构建在返回时恢复外部页面的作用域。 */
-export function pageBuilder(onLocal?: () => void) {
+export function pageBuilder(onLocal?: () => void, screenIndex: number | string = 0) {
+    const prefix = screenIndex ? `cui_local_s${screenIndex}_` : 'cui_local_'
     let next = 0
     return (page: (data: any) => Element, data: unknown) => {
-        const scope: Scope = { prefix: 'cui_local_' + next++, groups: 0, controls: new Map() }
+        const scope: Scope = { prefix: prefix + next++, groups: 0, controls: new Map() }
         const before = current
         current = scope
         let root: Element

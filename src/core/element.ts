@@ -75,10 +75,10 @@ export interface LayoutOptions {
     /** 逃生口：原样并入输出 JSON 的属性 */
     raw?: Record<string, unknown>
     /** 子元素（也可以之后用 add()） */
-    children?: Element[]
+    children?: readonly Addable[]
 }
 
-type Addable = Element | string | null | undefined | false
+type Addable = Element | string | null | undefined | false | readonly Addable[]
 
 /** 所有元素的基类 */
 export abstract class Element {
@@ -97,13 +97,15 @@ export abstract class Element {
     }
 
     /**
-     * 加子元素（字符串 = Label）。一个元素只能有一个父元素：已经加在别处的元素会报错——
-     * 同一份内容要出现在两处（例如两个悬停态各要一个提示框）请新建或用 clone()。
+     * 加子元素，字符串转为 Label，嵌套数组按顺序展开。
+     * 一个元素只能有一个父元素。同一份内容要出现在两处时，请新建或用 clone()。
      */
     add(...items: Addable[]): this {
         for (const it of items) {
             if (!it) continue
+            if (Array.isArray(it)) { this.add(...it); continue }
             const el = typeof it === 'string' ? new Label(it) : it
+            if (!(el instanceof Element)) throw new Error('add() 需要控件、文字或它们组成的数组。动态显示请用 setVisible()')
             if (el.parent && el.parent !== this) {
                 throw new Error(`元素 ${el.name ?? el.type} 已经在 ${el.parent.name ?? el.parent.type} 里了：一个元素只能有一个父元素，要出现在两处请 clone()`)
             }
@@ -346,6 +348,9 @@ function cloneInto(el: Element, map: Map<Element, Element>): Element {
     // 状态面板、FormButton.button 这类实例字段：指向子树里的元素就用对应副本，否则单独拷贝
     for (const [k, v] of Object.entries(el)) {
         if (k !== 'parent' && v instanceof Element) c[k] = map.get(v) ?? cloneInto(v, map)
+        // ProgressBar 等组件记住上一次生成的子控件，副本再次展开时只能移除自己的节点。
+        if (k !== 'children' && Array.isArray(v) && v.some(child => map.has(child)))
+            c[k] = v.map(child => map.get(child) ?? child)
     }
     return c
 }
@@ -895,6 +900,14 @@ function snapshot(list: Element[], parentPath: string, rootName?: string): RNode
 /** 位置与尺寸：包容器时移到容器上 */
 export const GEOMETRY = ['size', 'anchor', 'anchorFrom', 'anchorTo', 'offset', 'gridPos', 'gridSpan', 'alignSelf', 'grow', 'minSize', 'maxSize'] as const
 
+function repath(n: RNode, from: string, to: string): RNode {
+    const move = (child: RNode) => repath(child, from, to)
+    return {
+        ...n, path: to + n.path.slice(from.length), children: n.children.map(move),
+        ...(n.slots ? { slots: Object.fromEntries(Object.entries(n.slots).map(([k, list]) => [k, list.map(move)])) } : {}),
+    }
+}
+
 /**
  * 使用了界面 prop 的控件：包上读取对应按钮的容器（集合 form_buttons 的第 index 项）。
  * 容器接管控件的位置与尺寸（名称、路径也归容器，静态检查的提示仍指向使用者写的控件），控件改为填满容器、路径加 /value。
@@ -904,11 +917,25 @@ function wrapProp(r: RNode): RNode {
     const used = new Set<number>()
     for (const v of Object.values(r.props)) propIndices(v, used)
     if (!used.size) return r
-    if (used.size > 1) throw new Error(`${r.path}：一个控件只能使用一个 prop（用到了 ${used.size} 个）。把它拆成嵌套的两个控件，各用一个`)
-    const index = [...used][0]
+    const condition = used.size > 1 ? propIndices(r.props.visible) : undefined
+    if (condition && (condition.size !== 1 || used.size !== 2)) {
+        throw new Error(`${r.path}：同一层只能使用一个 prop。请拆成嵌套的控件，或在脚本中先算出结果`)
+    }
+    const index = [...(condition ?? used)][0]
     const outer: Record<string, unknown> = { collection: 'form_buttons', index }
     const inner: Record<string, unknown> = { ...r.props }
     for (const k of GEOMETRY) if (k in inner) { outer[k] = inner[k]; delete inner[k] }
+    // 国际版一个集合项只读一个槽。把独立的显示条件放到外层，内容仍用原像素尺寸。
+    if (condition) {
+        const { visible, ...content } = inner
+        const child = wrapProp({ ...r, props: { ...content, size: outer.size } })
+        const path = r.path + '/value'
+        const panel: RNode = {
+            type: 'panel', name: 'value', path, props: { size: ['100%', '100%'], visible },
+            children: [repath(child, child.path, path + '/' + child.name)],
+        }
+        return { type: 'collection_item', name: r.name, path: r.path, props: outer, children: [panel] }
+    }
     inner.size = ['100%', '100%']
     inner.anchor = 'top_left'
     // toggleState 按真实开关的名字查找，不能让包裹数据的集合项占用它。
@@ -916,7 +943,6 @@ function wrapProp(r: RNode): RNode {
     const outerName = r.type === 'toggle' ? `${r.name}_data` : r.name
     const path = r.path.slice(0, -r.name.length) + outerName
     const valuePath = `${path}/${name}`
-    const repath = (n: RNode, from: string, to: string): RNode => ({ ...n, path: to + n.path.slice(from.length), children: n.children.map((c) => repath(c, from, to)), ...(n.slots ? { slots: Object.fromEntries(Object.entries(n.slots).map(([k, list]) => [k, list.map((c) => repath(c, from, to))])) } : {}) })
     const value = repath({ ...r, name, props: inner }, r.path, valuePath)
     return { type: 'collection_item', name: outerName, path, props: outer, children: [value] }
 }

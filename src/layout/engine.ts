@@ -56,6 +56,8 @@ export interface LayoutEnv {
     toggleChecked?: (n: RNode) => boolean
     /** 忽略动态的 visible（lint 用：所有页面都排出来检查） */
     forceVisible?: boolean
+    /** @internal Pocket 换算要量出开关的所有状态，包括未选中和悬停。 */
+    allStates?: boolean
     translate?: (key: string) => string
 }
 
@@ -152,6 +154,7 @@ class Engine {
 
     /** 子控件（含按钮 / 开关当前状态的子树） */
     kids(n: RNode, scope: Scope): RNode[] {
+        if (this.env.allStates && n.slots) return [...Object.values(n.slots).flat(), ...n.children]
         const st = this.slotName(n, scope)
         return st ? [...(n.slots![st] ?? []), ...n.children] : n.children
     }
@@ -372,7 +375,7 @@ class Engine {
 /** 滚动条占的宽度（原版 scrolling_panel 缺省：左边距 2 + 条 4 + 右边距 2） */
 export const SCROLLBAR = 8
 
-function intersect(a: Rect | undefined, b: Rect): Rect {
+export function intersect(a: Rect | undefined, b: Rect): Rect {
     if (!a) return b
     const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y)
     return { x, y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y) }

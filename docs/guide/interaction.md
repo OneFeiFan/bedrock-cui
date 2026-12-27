@@ -11,9 +11,25 @@
 
 例如，玩家打开目录时带入一页材料的名称、图标和数量。点选材料时，客户端切换已经收到的内容。若另一位玩家随后取走了材料，脚本可以立即得知库存变化，但这张国际版表单要等下次显示才能呈现新数量。确认消耗时，仍要用世界里的最新库存判断能否执行。
 
+## 拖动控件还是移动物品
+
+先看松开鼠标后需要改变什么。即使画面上都是物品图标，移动一张卡片、为过滤器选一种材料、把一组物品放入背包，也需要不同的处理方式。
+
+| 操作 | CUI 提供的能力 | 谁更新数据 |
+|---|---|---|
+| 拖动卡片或平移画布 | [Draggable](dragging.md) 带着子控件一起移动 | 客户端记录显示位置 |
+| 为过滤器选择物品 | 用 [ItemCell](components/button.md#点选来源和目标) 点选来源和目标 | 页面提交选择，业务脚本保存过滤条件，背包数量不变 |
+| 从背包向机器放入物品 | [原生容器](container.md) 提供槽位，支持拖动、分堆和合堆 | 游戏引擎处理库存操作 |
+
+`Draggable` 目前只处理位移。把图标拖到另一个控件上，框架不会自动识别落点或传递数据。
+
+已有 `ContainerPage` 时，用 [`renderSlots`](container.md#在普通页面中复用布局) 在普通页面复用布局和槽号。表单只处理声明的按钮动作。需要按来源和目标更新数据时，项目脚本负责校验请求和返回结果。
+
 ## 本地开关
 
 在页面函数里调用 `local(false)`，把它的 `toggle` 传给按钮。点击后，所有使用 `open.value` 的控件跟着变化。这个值是 JSON UI 表达式，取反写成 `open.value.not()`。JS 的 `if` 只在构建页面时执行。
+
+原生容器在 `defineContainer` 的页面函数中使用相同的写法。可用它切换说明、勾选清单和更新[本地进度条](container.md#容器里的本地开关和进度条)。
 
 ```js
 import { Button, Label, Page, Panel, defineUI, local } from 'bedrock-cui'
@@ -54,7 +70,7 @@ export const materials = defineUI({
             new Flow(parts, { columns: 4, gap: 4 }, (part, i) =>
                 new ItemCell(part, 24).onClick(picked.select(i)),
             ).setOffset(0, -16),
-            ...parts.map((part, i) => new Panel().setSize(96, 20).setOffset(0, 16)
+            parts.map((part, i) => new Panel().setSize(96, 20).setOffset(0, 16)
                 .setVisible(picked.is(i)).add(
                     new Button().setSize(96, 20).setVisible(part).onClick(choose, i)
                         .add(new Label('确认第 ' + (i + 1) + ' 项')),
@@ -66,9 +82,11 @@ export const materials = defineUI({
 
 选择物品只改变客户端开关，脚本读不到这个开关。上例为每个槽号准备了一个确认按钮，只有选中的非空项显示按钮。点击确认时，国际版的 `materials.on('choose', (player, i) => …)` 收到原下标，网易通过 `OnAction` 收到同一动作。脚本应按玩家打开时的槽号对应关系查找物品，并在操作前核对当前物品、数量和权限。
 
-在仓库的 `examples/local_catalog` 目录运行 `node ../../bin/bedrock-cui.mjs dev`，可以试用材料目录。切换材料、展开说明时观察右侧的表单数据，只有确认才会调用 `choose`。本地开关在重新打开时恢复初值。开关按钮的 `pressed` 外观用作选中态。
+在仓库的 `examples/local_catalog` 目录运行 `node ../../bin/bedrock-cui.mjs dev`，可以试用材料目录。目录用 `Grid` 固定四个格子，`examples/live_recipe` 用 `Flow` 让筛选后的材料向前补位。切换材料、展开说明时观察右侧的表单数据，只有确认才会调用 `choose`。本地开关在重新打开时恢复初值。开关会把 `pressed` 外观用作选中态。示例里的 `switchButton` 留空这一态，让按钮在鼠标移开后恢复普通底色。
 
 ## 脚本数据自动更新
+
+一次操作要写入多个信号时，用 `batch` 包住这些赋值。批次结束时先计算 `computed()` 的派生值，再通知页面。页面同时读取原值和派生值时，只会收到一次最终结果。这个过程发生在脚本或预览中。某个计算或监听抛错时，CUI 会继续处理这一批的其他更新，最后抛出第一个异常。
 
 把 `signal` 直接传给 `open` 或 `patch`，也可以在 `computed` 中读取信号的 `value`。脚本只订阅生成表单时用到的信号。切换数据来源会更新订阅，关闭界面时取消订阅。
 
@@ -98,6 +116,23 @@ export function showProgress(player) {
 
 两种策略都允许网页预览原位更新。需要临时推迟一次更新时见 [patch](logic.md#更新显示)。网易独立画布由客户端调用 [PatchCuiData](netease.md)，JS 信号不会跨端同步。
 
+## 更新后执行一次
+
+在页面方法中调用 `this.nextTick(fn)`，在页面外调用 `screen.nextTick(player, fn)`。CUI 等本轮动作、异步事件处理和合并更新结束后，再安排一次回调。下面沿用上例的 `progress`。
+
+```js
+function reportProgress(player, count) {
+    progress.patch(player, { count })
+    return progress.nextTick(player, () => {
+        console.log('本轮进度更新已处理', count)
+    })
+}
+```
+
+界面未打开时返回 `false`，登记成功时返回 `true`。回调执行前关窗会取消它，重新打开也不会补执行。登记回调不会触发刷新，也不会提前显示 `'interaction'` 或 `defer` 暂存的数据。
+
+国际版脚本在本轮处理结束后用 `system.runTimeout(fn, 1)` 调度。如果本轮重开了表单，回调在发出显示请求后执行，无法据此判断客户端是否已绘制完成。网页预览用 `requestAnimationFrame` 在下一帧绘制前回调。选中本地开关不会调用脚本，选中效果直接用开关状态控制。
+
 ## 联动资源和包体
 
 用 [Flow](components/grid.md#跳过空项) 限制同屏槽位数，打开时才传入本页物品。目录有几百种材料时，按同屏容量创建控件即可。列表补位不会自动减少已编译的槽位上限。
@@ -125,4 +160,4 @@ receiveIcons([['other:gear', 'textures/other/gear']])
 
 解析顺序为 `config.items`、`resolveItem(name)`、内置映射。查询函数同步返回贴图路径、已核对的整型编号或 `undefined`。各附加包自行约定如何交换数据，资源包需要已经加载。CUI 不会发现其他行为包的脚本变量，也不会复制对方的贴图。写死在控件里的物品名仍需在构建时解析。
 
-国际版项目可以在 `defineConfig` 中设置 `compact: true`，让完全相同的控件定义共用 JSON UI 模板。默认关闭。它减少重复的 JSON，控件实例数和贴图数量保持不变。衡量下载大小时应比较压缩后的包。
+国际版项目可以在 `defineConfig` 中设置 `compact: true`，让相同的控件定义和表单网格外框共用 JSON UI 模板。每个格子仍保留各自的索引和绑定。默认关闭。它减少重复的 JSON，控件实例数和贴图数量保持不变。衡量下载大小时应比较压缩后的包。

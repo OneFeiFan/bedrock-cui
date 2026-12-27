@@ -54,9 +54,14 @@ export function writeSlot(out: Record<number, FormButtonSpec>, data: ScreenManif
 
 /** 和 present 共用同一判定，序号仅用于位置，事件仍使用源列表下标。 */
 export function writeRanks(out: Record<number, FormButtonSpec>, slots: PropSlot[]) {
-    if (!slots[0]?.rank) return
+    if (!slots[0]?.flow && !slots[0]?.rank) return
     let n = 0
     for (const slot of slots) {
-        if (slot.rank) out[slot.rank.index] = slot.rank.tag + (out[slot.index] !== undefined ? n++ : -1)
+        const rank = out[slot.index] !== undefined ? n++ : -1
+        if (slot.rank) out[slot.rank.index] = slot.rank.tag + rank // 兼容已有清单
+        for (const { columns, column, row } of slot.flow ?? []) {
+            out[column] = `@p${column}|` + (rank % columns)
+            out[row] = `@p${row}|` + Math.floor(rank / columns)
+        }
     }
 }

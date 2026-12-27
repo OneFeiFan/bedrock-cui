@@ -325,3 +325,29 @@ test('客户端选择、开合与图文切换不发出表单点击', t => {
     preview.resetToggles()
     assert.ok(box('first') && !box('notes'))
 })
+
+test('示例书的目录、详情、书签和拖动区按钮都在本地响应', async t => {
+    const { default: book } = await import('../examples/cui_toggle_test/ui/toggle-book.mjs')
+    const { root, manifest } = book.build()
+    assert.deepEqual(manifest.buttons.map(b => b.method), ['__close'])
+    const calls = []
+    const { box, send } = setup(t, root, { viewport: [320, 220], onFormButton: i => calls.push(i) })
+    // 点每行中央的留白也要命中，不能只让图标和文字可点。
+    async function click(name) {
+        const { x, y, w, h } = box(name).rect
+        for (const event of ['pointermove', 'pointerdown', 'pointerup']) send(event, x + w / 2, y + h / 2)
+        await new Promise(resolve => setImmediate(resolve))
+    }
+    await click('entry_sword')
+    await click('sword_recipe')
+    assert.ok(box('dismiss_recipe'))
+    await click('dismiss_recipe')
+    assert.ok(!box('dismiss_recipe'))
+    await click('bookmark')
+    await click('entry_tdrag')
+    assert.ok(box('drag_both'))
+    assert.ok(!box('probe_selected_both'))
+    await click('drag_probe_both')
+    assert.ok(box('probe_selected_both'))
+    assert.deepEqual(calls, [])
+})

@@ -1,7 +1,7 @@
 /**
  * 计时器：只记开始的时刻与总时长，用于倒计时、冷却、加工进度这类随时间匀速推进的显示。
  *
- *   props: { cooldown: Timer.idle(10) },                    // 10 秒、尚未开始（默认值：组件据此得知总时长）
+ *   props: { cooldown: { type: Timer, default: Timer.idle(10) } }, // 10 秒、尚未开始
  *   state() { return { cooldown: Timer.idle(10) } },
  *   computed: { cooldown() { return this.cooldown } },     // 逻辑中的计时器 → 界面的 prop
  *   methods: { start() { this.cooldown = this.cooldown.start() } },

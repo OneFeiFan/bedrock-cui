@@ -233,3 +233,16 @@ test('图集截取按一帧的比例居中，保留非零偏移', () => {
     assert.equal(frame.draw.h, 20)
     assert.equal(frame.draw.x - frame.rect.x, 2)
 })
+
+test('遮挡只检查同一顶层定义中裁剪后仍重合的文字和图片', async () => {
+    const { compileNamespace, Image } = await import('../dist/index.js')
+    const label = () => new Label('标题').setRect(60,10,40,10)
+    const image = () => new Image('textures/ui/x').setKeepRatio(false).setRect(0,0,130,20).setLayer(5)
+    const clipped = width => new Panel().setRect(0,0,width,20).setClip().add(image())
+    const count = roots => compileNamespace('clip', roots).issues.filter(i=>i.rule==='text-covered').length
+    const page = (...children) => new Panel().setSize(140,80).add(...children)
+    assert.equal(count({one:page(label()),two:page(image())}), 0)
+    assert.equal(count({root:page(label(),clipped(20))}), 0)
+    assert.equal(count({root:page(label(),clipped(65))}), 1)
+    assert.equal(count({root:page(new Panel().setRect(0,0,20,20).setClip().add(label()),image())}), 0)
+})

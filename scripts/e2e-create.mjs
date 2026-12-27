@@ -43,6 +43,10 @@ for (const p of fs.readdirSync(path.join(repo, 'node_modules', '@sapdon'))) link
 run(['build', '--pack'], project)
 const mcaddon = path.join(project, 'dev', 'e2e_ui.mcaddon')
 if (!fs.existsSync(mcaddon)) fail('没有生成 .mcaddon')
+for (const pack of ['BP', 'RP']) {
+    const { header } = JSON.parse(fs.readFileSync(path.join(project, 'dev', 'e2e_ui_' + pack, 'manifest.json'), 'utf8'))
+    if (header.min_engine_version?.join('.') !== '1.26.70') fail(pack + ' 的最低引擎版本应为 1.26.70')
+}
 for (const f of ['dev/e2e_ui_RP/ui/book.json', 'dev/e2e_ui_RP/ui/server_form.json', 'dev/e2e_ui_BP/scripts/index.js', 'scripts/cui.generated.js'])
     if (!fs.existsSync(path.join(project, f))) fail(`缺少 ${f}`)
 const defs = JSON.parse(fs.readFileSync(path.join(project, 'dev/e2e_ui_RP/ui/_ui_defs.json'), 'utf8')).ui_defs

@@ -16,6 +16,8 @@ const card = new Panel().setSize(150, 50).add(
 
 `Text` 在构建时排好文字和图标的位置。图标可以随页面数据变化，见[运行时切换图标](item-renderer.md#运行时切换图标)。国际版在运行时才知道整句话时，可以改用 `RichText`。
 
+两端都可以用 `new RichText({ when: open.value, then: '收起说明', else: '显示说明' }, { width: 80 })` 在客户端切换两段内容。两个分支都可以用 `icon()` 插入图标。预排时每个分支都需要放进 `lines` 和 `icons` 的上限。在[原生容器](../container.md#读取真实槽位)里还可以用 `slot(i).selected` 作为条件。
+
 ## 运行时图文
 
 把图标直接写进脚本生成的字符串。下面的 `message` 可以改变字数、图标位置、数量和顺序。换行时会保留颜色和粗体。
@@ -41,14 +43,14 @@ export function showResult(player, count) {
 
 `width` 是像素宽度，`lines` 和 `icons` 分别限制整段的行数与图标数，默认各为 1。`lineGap` 是额外行间距，默认 0。图标有 8 和 16 像素两种尺寸。文字使用字号 1，采用较宽的移动端字宽预留位置，PC 上字与图之间可能多出少量空隙。超出上限会截断并提示。
 
-国际版会为每段文字和每个图标分别预留内容及位置，额外使用 `2 × (lines + 2 × icons)` 个表单按钮。固定句式优先用 `Text`。现有字形页仍可配合 [Label](../glyph-icons.md) 使用。网易独立画布用 `Text` 搭配 `icon(属性)`。
+国际版分别传递内容、横坐标和纵坐标，额外使用 `3 × (lines + 2 × icons)` 个表单按钮。同一字段用相同参数排版时共用这些按钮。纵坐标排在动作之后。升级时请一起重新生成资源包界面和行为包清单。固定句式优先用 `Text`。现有字形页仍可配合 [Label](../glyph-icons.md) 使用。网易独立画布用 `Text` 搭配 `icon(属性)`。
 
 在源码仓库的 `examples/live_recipe` 目录运行 `node ../../bin/bedrock-cui.mjs dev`，点击材料可以看到一段说明换成带图标的库存和配方。
 
 <!-- api: RichText -->
 **创建**
 
-- `new RichText(content: PropRef, options: RichTextOptions)`
+- `new RichText(content: PropRef | {when: Expr, then: string, else: string}, options: RichTextOptions)`
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

@@ -136,6 +136,8 @@ function containsParts(n: ExprNode): { base: ExprNode, parts: ExprNode[] } | und
 function normalizeNot(n: ExprNode): ExprNode {
     if (n.k === 'not') {
         const a = normalizeNot(n.a)
+        // >= 和 <= 在输出时还会引入一次 not，先消掉外层否定。
+        if (a.k === 'bin' && (a.op === '>=' || a.op === '<=')) return { ...a, op: a.op === '>=' ? '<' : '>' }
         return a.k === 'not' ? a.a : { k: 'not', a }
     }
     if (n.k === 'bin') {
@@ -184,6 +186,11 @@ export function textLogicRisk(e: ExprLike): string | undefined {
 }
 
 export function compileExpr(e: ExprLike, varPrefix = 'v'): CompiledExpr {
+    return compileBinding(e, varPrefix)
+}
+
+/** JSON UI 允许在同一控件内用前一条 view 绑定的结果继续计算。 */
+export function compileBinding(e: ExprLike, varPrefix: string, stages?: { source: string, target: string }[]): CompiledExpr {
     const out: CompiledExpr = { text: '', globals: [], collections: [], controls: [], variables: {} }
     let vi = 0
     const visit = (n: ExprNode): string => {
@@ -214,10 +221,21 @@ export function compileExpr(e: ExprLike, varPrefix = 'v'): CompiledExpr {
             case 'not': return `(not ${visit(n.a)})`
             // >= 与 <= 写成 not < / not >：真机 1.56.0 中 (x >= 0) and (…) 结果为假，单独的 >= 正确——游戏放在更大的表达式里时解析出错。
             // 改写后只用 <、>、not、and，它们单独与组合使用都经真机验证
-            case 'bin':
-                if (n.op === '>=') return `(not (${visit(n.a)} < ${visit(n.b)}))`
-                if (n.op === '<=') return `(not (${visit(n.a)} > ${visit(n.b)}))`
-                return `(${visit(n.a)} ${n.op} ${visit(n.b)})`
+            case 'bin': {
+                let left = visit(n.a)
+                // 26.71 中连续勾选时，(a+b+c)*34 实际得到 1、2、36。
+                // 先把本地合计写入控件属性，再用它计算宽度和判断是否满格。
+                if (stages && n.a.k === 'bin' && n.a.op === '+' && ['*', '/', '<', '>', '>=', '<='].includes(n.op)
+                    && out.controls.some(c => c.property === '#toggle_state' && left.includes(c.local))) {
+                    const target = `#cui_sum_${varPrefix}${stages.length}`
+                    stages.push({ source: left, target })
+                    left = target
+                }
+                const right = visit(n.b)
+                if (n.op === '>=') return `(not (${left} < ${right}))`
+                if (n.op === '<=') return `(not (${left} > ${right}))`
+                return `(${left} ${n.op} ${right})`
+            }
         }
     }
     out.text = visit(normalizeNot(node(e)))
@@ -299,8 +317,8 @@ export abstract class DataRef extends Expr {
     abstract get number(): Expr
     /** @internal 列表身份，仅在页面构建时比较。 */
     _list?: object
-    /** @internal Flow 中有值项的排列序号。 */
-    abstract _flowIndex(index: number, length: number): Expr
+    /** @internal Flow 按连续的展示位置排版，事件保留原下标。 */
+    abstract _flowPosition(index: number, length: number, columns: number): { column: Expr, row: Expr }
     /** @internal 国际版用表单数字，网易使用整数绑定以免丢失附加值。 */
     get _itemBinding(): ItemBinding { return { id: this.number } }
     /** @internal 由各端提供千分比绑定，数值和上限均可来自页面。 */
@@ -316,12 +334,12 @@ export class PropRef extends DataRef {
     /** 定义 prop 时的默认值（组件据此得知例如计时器的总时长） */
     defaultValue?: unknown
     /** @internal 为相同的富文本排版参数共用一段连续的按钮。 */
-    _bindRich?: (layout: import('../components/liveText.js').RichLayout) => number
+    _bindRich?: (layout: import('../components/liveText.js').RichLayout) => import('../components/liveText.js').RichPlan
     /** @internal 在列表第一次用于 Flow 时分配位置。 */
-    _bindFlow?: (index: number, length: number) => Expr
-    _flowIndex(index: number, length: number): Expr {
+    _bindFlow?: (index: number, length: number, columns: number) => { column: Expr, row: Expr }
+    _flowPosition(index: number, length: number, columns: number): { column: Expr, row: Expr } {
         if (!this._bindFlow) throw new Error('Flow 需要完整的页面列表')
-        return this._bindFlow(index, length)
+        return this._bindFlow(index, length, columns)
     }
     /** @internal 图标按需使用额外的原生编号，原槽位仍可单独读取文字。 */
     _bindItem?: () => Expr
@@ -335,8 +353,10 @@ export class PropRef extends DataRef {
             (typeof max !== 'number' && !(max instanceof PropRef))) throw new Error('ProgressBar 的数值参数应是数字或当前页面的数据')
         return this._bindProgress(value, max).number
     }
-    constructor(readonly propName: string, readonly index: number, readonly tag: string) {
-        super(ref('#form_button_text', { kind: 'collection', collection: 'form_buttons', index }).minus(tag).node)
+    constructor(readonly propName: string, readonly index: number, readonly tag: string, flag = false) {
+        const text = ref('#form_button_text', { kind: 'collection', collection: 'form_buttons', index })
+        // 布尔值只靠标记表示。去掉标记后两种状态的文字都为空，取反时会始终为真。
+        super((flag ? text.contains(tag) : text.minus(tag)).node)
     }
     /** prop 的图标（Image 的贴图） */
     get icon(): Expr { return ref('#form_button_texture', { kind: 'collection', collection: 'form_buttons', index: this.index }) }

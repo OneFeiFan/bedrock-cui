@@ -1,19 +1,19 @@
 # 数据（props）
 
-props 是行为包脚本传给界面的数据，例如玩家的名字、物品的数量。它们在界面文件的 `props` 中声明，在页面中显示；脚本打开界面时传入实际的值，没有传入的显示默认值。本节介绍声明与使用数据的方法。
+`props` 声明页面接收的数据，例如活动标题、报名状态。国际版通过 `open` 或 `patch` 传入值，网易通过 `SetCuiData` 或 `PatchCuiData` 传入值。省略的字段在首次显示时取默认值。
 
 ## 声明
 
-`props` 中的每一项写明类型与默认值，写法与 Vue 的 props 相同：
+使用类型自带的默认值时，直接写 `String`、`Number`、`Boolean` 或 `Item`。需要指定默认值时用完整声明。列表要写容量，国际版计时器要写初始状态。
 
 ```js
 import { Item, Timer } from 'bedrock-cui'
 
 const props = {
     greeting: { type: String, default: '欢迎光临' },                             // 文字
-    count:    { type: Number, default: 0 },                                     // 数字（按文字显示）
+    count:    Number,                                                          // 数字，默认 0
     item:     { type: Item, default: { text: '钻石', icon: 'textures/items/diamond' } },   // 文字与图标
-    vip:      { type: Boolean },                                                // 是否显示，默认 false
+    vip:      Boolean,                                                         // 是否显示，默认 false
     goods:    { type: Array, of: Item, max: 3 },                                // 列表，最多 3 项，默认为空
     cooldown: { type: Timer, default: Timer.idle(10) },                         // 计时器（见「计时显示」）
 }
@@ -36,6 +36,7 @@ const props = {
 | 用法 | 取值 |
 |---|---|
 | `new Label(greeting)` | 文字 |
+| `new Button().setVisible(joined.not())` | 布尔属性 `joined` 为假时显示，适合在报名成功后隐藏按钮 |
 | `new Image(item)` | 贴图，适合裁剪和染色 |
 | `new ItemRenderer(item)` | 随数据切换的物品外观或贴图 |
 | `icon(item, 16)` | 在 `Text` 中预留 16 像素显示相同图标 |
@@ -113,6 +114,6 @@ shop.open(player, { greeting: `你好，${player.name}` })
 ## 限制
 
 - **显示数据的控件需要像素尺寸**（例如 `setSize(120, 10)`）。数据经由服务端表单的按钮传递，读取按钮数据的方式要求像素尺寸。缺少时静态检查报错。
-- **一个控件只能使用一项数据**。需要两项时（例如文字用 `a`，显示条件用 `b`），把控件拆成嵌套的两层，各用一项。
+- **内容和显示条件可以分别读取一个字段**。例如 `new Label(title).setSize(120, 12).setVisible(ready)`。国际版编译器会把独立的显示条件放到外层，保留文字的位置和尺寸。单个表达式仍只能读取一个表单数据槽。若需要同时判断两个字段，可以在脚本里先算出一个布尔值。
 - **页面中使用了没有定义的名字时，构建报错**，例如把 `greeting` 写成 `greting`。
 - **运算只有整数**。`数据.number` 把文字转为数字（见[表达式](bindings.md)），但除法与小数都得到整数（真机）。

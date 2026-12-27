@@ -12,7 +12,7 @@
 | `Panel` | 类 | 容器，没有外观。子控件按各自的锚点与偏移定位。 |
 | `Image` | 类 | 图片。支持九宫格、染色、透明度、取样区域与按比例裁剪。 |
 | `Label` | 类 | 文字。未设置宽度时不折行，设置宽度后由游戏折行。 |
-| `Flow` | 类 | 等尺寸列表自动跳过空项，按列数换行，点击仍使用原始下标。 |
+| `Flow` | 类 | 按列数排列等尺寸控件，跳过页面列表的空项或本地条件为假的项。 |
 | `Row` | 类 | 横向排列子控件，支持间距、对齐、伸展和按固定宽度换行。 |
 | `Column` | 类 | 纵向排列子控件，支持间距、对齐和伸展。 |
 | `Grid` | 类 | 按列排布子控件，可自动补行、设置间距和跨格。 |
@@ -21,29 +21,34 @@
 | `Draggable` | 类 | 可拖动的容器。累计位移保留在客户端，子按钮优先处理点击。 |
 | `Button` | 类 | 按钮。外观由 default、hover、pressed 三个状态面板组成。 |
 | `ButtonStyle` | 类 | 普通、悬停和按下时的按钮背景，支持贴图和纯色。 |
-| `ItemRenderer` | 类 | 按名称、贴图、idAux 或页面数据切换物品外观。 |
-| `RenderItem` | 类型 | ItemRenderer 接受的物品标识符、贴图、整数 idAux 或页面属性。 |
-| `ItemCell` | 类 | 显示物品图标和文字的按钮，空位仍可点击。 |
+| `ItemRenderer` | 类 | 按名称、贴图、idAux、页面数据或原生槽位显示物品外观。 |
+| `RenderItem` | 类型 | ItemRenderer 接受的物品标识符、贴图、整数 idAux、页面属性或 SlotItem。 |
+| `ItemCell` | 类 | 显示物品和数量的按钮，空位仍可点击。setSlotStyle(selected) 添加原版格底和高亮。 |
 | `Toggle` | 类 | 开关。同组互斥；外观由四个状态面板组成。 |
 | `Raw` | 类 | 原样输出的 JSON UI 元素。 |
 
-## 原生容器
+## 容器
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
-| `ContainerPage` | 类 | 原生方块容器的工作区，指定界面 id、标题和槽位总数。 |
-| `SlotGrid` | 类 | 从指定槽号开始按行排列的一组原生槽位。 |
-| `Slot` | 类 | 指定槽号的一个原生槽位。 |
-| `compileContainer` | 函数 | 按目标版本生成方块配置和界面文件。 |
+| `defineContainer` | 函数 | 在页面函数里组合本地开关、说明和真实槽位。返回 ContainerPage。 |
+| `ContainerPage` | 类 | 声明工作区和容量。setPocketLayout 指定携带版排布，renderSlots 将指定布局投影到普通页面。 |
+| `SlotGrid` | 类 | 从指定槽号开始按行排列。setCellSize、setGap、setBackground 分别设置边长、间距和格底。 |
+| `Slot` | 类 | 指定槽号的单格，尺寸和格底沿用 SlotGrid 的写法。 |
+| `SlotData` | 接口 | 容器页面中 slot(i) 返回的选中状态、数量文字、物品外观、耐久和储量读数。 |
+| `SlotItem` | 类 | 原生物品的只读外观。传给 ItemRenderer 或 icon。 |
+| `compileContainer` | 函数 | 编译原生容器。默认生成方块容器，网易独立原生容器用 standalone。 |
+| `mergeContainerFiles` | 函数 | 合并多个容器的界面文件，给同一资源包中的国际版方块生成共用入口。 |
 | `ContainerTarget` | 类型 | 编译目标，取 bedrock 或 netease。 |
-| `CompiledContainer` | 接口 | 方块配置、界面文件和检查结果。 |
+| `CompiledContainer` | 接口 | 方块配置、界面文件、内置贴图和检查结果。 |
+| `CompiledStandaloneContainer` | 接口 | 网易独立容器的 screenName、槽位数、界面文件、内置贴图和检查结果。 |
 
 ## 组件
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
 | `Paragraph` | 类 | 较长的文字。默认软换行：交给游戏折行，调整汉字与英文、数字交界处的间隔。 |
-| `RichText` | 类 | 国际版在运行时按宽度排列整段文字和行内图标。 |
+| `RichText` | 类 | 按本地条件切换两段图文。国际版表单还可在运行时排版脚本传来的整段文字。 |
 | `RichTextOptions` | 接口 | RichText 的像素宽度、行数上限、图标数量上限和行间距。 |
 | `Text` | 类 | 可插入行内图标的文字，由 bedrock-cui 排版。 |
 
@@ -75,8 +80,8 @@
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
-| `defineUI` | 函数 | 定义一个界面：id、props、state、computed、methods、生命周期与根页面 page（页面函数）。携带版可另写 pocket 页面函数。返回的对象有 open / patch / close / isOpen / on / off。 |
-| `PageFunction` | 类型 | 页面函数：参数是使用者在 props、state、computed、methods 中定义的名字，返回这一页的内容（通常是 Page）。 |
+| `defineUI` | 函数 | 用 id、props、actions 和 page 定义共用页面。网易携带版可另写 pocket。国际版可用 state、computed、methods 和生命周期，界面对象提供 open / patch / nextTick / close / isOpen / on / off。 |
+| `PageFunction` | 类型 | 页面函数接收数据和动作，返回一个控件，通常是 Page。 |
 | `Page` | 类 | 一页内容；放在页面组中时缺省铺满页面组。 |
 | `Router` | 类 | 一组子页面，由服务端切换（界面以那一页重新打开，鼠标不动也能连续点击）；startAt(名称)。每个界面最多一个。 |
 | `Tabs` | 类 | 一组子页面，由客户端切换（表单不关闭）；startAt(名称)。界面重新打开后回到起始的一块。 |
@@ -85,18 +90,18 @@
 | `Prev` | 类 | 跳转元素：按定义的顺序到上一页；没有上一页时自动隐藏。 |
 | `Next` | 类 | 跳转元素：按定义的顺序到下一页；没有下一页时自动隐藏。 |
 | `NavButton` | 类 | Link、Back、Prev、Next 的共同父类：按钮的三个状态与 selected。 |
-| `Close` | 类 | 关闭界面的按钮。 |
-| `PropSpec` | 接口 | props 中一项的声明：{ type, default, of, max }（同 Vue 的 props）。 |
+| `Close` | 类 | 关闭界面的按钮。在原生容器中使用引擎退出动作。 |
+| `PropSpec` | 接口 | 属性的完整声明支持 type、default、of、max。无需指定默认值时，String、Number、Boolean、Item 可以直接写在 props 中。 |
 | `Item` | 类 | 用于声明物品属性，可传物品名、贴图路径、完整 idAux 或 { icon, text }。 |
 | `MethodRef` | 接口 | 视图中方法的引用（从视图参数中解构得到），用于 button().onClick(方法, …参数)。 |
-| `Screen` | 类 | defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、patch(玩家, 部分属性)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。 |
+| `Screen` | 类 | defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、patch(玩家, 部分属性)、nextTick(玩家, 回调)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。 |
 
 ## 计时显示
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
 | `Timer` | 类 | 记录开始时刻与总时长，驱动 ProgressBar 的动画。 |
-| `ProgressBar` | 类 | 接收计时器或 value、max 数值。setHead() 设置末端竖条。 |
+| `ProgressBar` | 类 | 按数值、表达式和原生读数显示进度。timed 从控件创建时计时，国际版表单还可传入脚本计时器。 |
 
 ## 动画
 

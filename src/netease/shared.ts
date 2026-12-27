@@ -1,7 +1,7 @@
 import { Button, Element } from '../core/element.js'
 import { DataRef, type Expr } from '../core/expr.js'
 import { Close } from '../core/pageElements.js'
-import { Item, Screen, _propDefault, expandNavigation } from '../core/screen.js'
+import { Item, Screen, _propDefault, expandNavigation, pageArguments } from '../core/screen.js'
 import { pageBuilder } from '../core/local.js'
 import { progressPermille } from '../core/progress.js'
 import { checkName, ViewBindings } from './bindings.js'
@@ -10,15 +10,17 @@ import { checkName, ViewBindings } from './bindings.js'
 class BoundValue extends DataRef {
     constructor(private readonly bindings: ViewBindings, private readonly name: string,
         private readonly index: number | undefined, private readonly fallback: unknown,
-        private readonly numeric: boolean, item: boolean, private readonly length?: number) {
-        super(bindings.prop(name, item ? 'caption' : 'text', index).node)
+        private readonly numeric: boolean, part: 'caption' | 'present' | 'text', private readonly length?: number) {
+        super(bindings.prop(name, part, index).node)
     }
     get present() { return this.bindings.prop(this.name, 'present', this.index) }
     get icon() { return this.bindings.prop(this.name, 'icon', this.index) }
     get number() { return this.bindings.prop(this.name, 'number', this.index) }
-    _flowIndex(index: number, length: number) {
+    _flowPosition(index: number, length: number, columns: number) {
         if (this.index !== index || this.length !== length) throw new Error('Flow 需要按原顺序传入完整列表')
-        return this.bindings.prop(this.name, 'rank', index)
+        const rank = this.bindings.prop(this.name, 'rank', index)
+        const row = rank.div(columns)
+        return { column: rank.minus(row.times(columns)), row }
     }
     override get _itemBinding() {
         return this.numeric ? { id: this.bindings.prop(this.name, 'idAux', this.index) }
@@ -55,9 +57,10 @@ export function sharedPage(screen: Screen, bindings: ViewBindings): Element {
         }
         const fallback = _propDefault(screen.id, name, spec)
         bindings.declare(name, spec, fallback)
+        const part = spec.type === Boolean ? 'present' : spec.type === Item || spec.of === Item ? 'caption' : 'text'
         const channel = (index?: number) => new BoundValue(bindings, name, index,
             index === undefined ? fallback : (fallback as unknown[])[index], spec.type === Number,
-            spec.type === Item || spec.of === Item, spec.max)
+            part, spec.max)
         if (spec.type === Array) {
             const list = Array.from({length: spec.max!}, (_, i) => channel(i))
             const identity = {}
@@ -66,13 +69,7 @@ export function sharedPage(screen: Screen, bindings: ViewBindings): Element {
         } else values[name] = channel()
     }
     const renderPage = pageBuilder()
-    const data = new Proxy(values, {
-        get(target, key) {
-            if (typeof key !== 'string' || key === 'then' || key === 'toJSON') return undefined
-            if (!(key in target)) throw new Error('未定义的跨端页面属性或动作 ' + key)
-            return target[key]
-        },
-    })
+    const data = pageArguments(screen.id, [...Object.keys(props), ...actions], key => values[key])
     const root = renderPage(page, data)
     if (!(root instanceof Element)) throw new Error('page 必须返回控件')
     expandNavigation(screen.id, root, data, renderPage)

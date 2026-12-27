@@ -20,6 +20,7 @@ import { Screen, type ScreenManifest } from '../core/screen.js'
 import { encodePng, renderGlyphSheet, textureInfoFrom } from './tools.js'
 import { compactControls } from './compact.js'
 import { itemAssets } from './items.js'
+import { compileContainer, type ContainerPage, type ContainerTarget, type CompiledContainer, type CompiledStandaloneContainer } from '../mc/container.js'
 import { SOLID_TEXTURE } from '../core/values.js'
 
 /** 编译结果 */
@@ -97,11 +98,25 @@ export class CuiApp {
     /** namespace = 界面 JSON 的命名空间（也是独立打包时附加包的名字） */
     constructor(readonly namespace: string) { }
 
+    /** 复用项目的 items 和 textures，按需生成容器中使用的附加包方块图标。 */
+    compileContainer(page: ContainerPage, target: ContainerTarget, host?: 'block'): CompiledContainer
+    compileContainer(page: ContainerPage, target: 'netease', host: 'standalone'): CompiledStandaloneContainer
+    compileContainer(page: ContainerPage, target: ContainerTarget, host: 'block' | 'standalone' = 'block') {
+        const { images, resolveItem } = itemAssets(this.items, this.roots)
+        const options = {items: resolveItem}
+        const result = host === 'standalone' && target === 'netease'
+            ? compileContainer(page, target, host, options)
+            : compileContainer(page, target, host as 'block', options)
+        for (const [path, png] of images) result.textures[path + '.png'] = new Uint8Array(png)
+        return result
+    }
+
     private manifests = new Map<string, ScreenManifest>()
 
     /** 挂载 defineUI 定义的界面：构建视图，记下清单 */
     addScreen(screen: Screen): this {
-        const { root, manifest } = screen.build()
+        // 同一张 server_form 下的本地开关需要跨页面唯一，单页保持原名。
+        const { root, manifest } = screen.build(this.pages.length)
         this.pages.push(screen)
         this.manifests.set(screen.id, manifest)
         return this.screen(screen.id, root)

@@ -23,7 +23,7 @@ import { form, propIndices, PropRef, type Expr } from './expr.js'
 import { FormButton } from '../components/form.js'
 import { Pages } from '../components/pages.js'
 import { arrowTag, buttonIconOf, buttonTextOf, pagingButtons, type FormButtonSpec, type ServerPaging } from './serverPagesShared.js'
-import { richSlots, writeRich, type RichPlan } from '../components/liveText.js'
+import { richPieces, writeRich, type RichPlan } from '../components/liveText.js'
 import { InlineIcon } from './inline.js'
 import { writeRanks, writeSlot, type ItemCatalog, type ItemSource } from './item.js'
 import { bindToggle, pageBuilder } from './local.js'
@@ -34,7 +34,11 @@ import { progressPermille } from './progress.js'
 export type PropItem = string | number | { text: string, icon?: string | number } | { text?: string, icon: string | number }
 
 /** 物品属性，接受名称、路径、完整 idAux 或带文字的 { icon, text }。 */
-export class Item { private constructor() { } }
+export class Item {
+    // 只用于类型检查。空类会让 Array 等其他构造函数也被当成 Item。
+    declare private static readonly itemType: void
+    private constructor() { }
+}
 
 /** props 中的一项声明（同 Vue 的 props：{ type, default }） */
 export interface PropSpec {
@@ -97,9 +101,10 @@ export class ScreenButton extends Panel {
     /** 始终显示的内容（加进两个版本） */
     override add(...items: Parameters<Panel['add']>): this {
         if (!this.focused) return super.add(...items)
-        const els = items.filter(Boolean).map((e) => (typeof e === 'string' ? e : e as Element))
-        this.normal.add(...els)
-        this.focused.add(...els.map((e) => (typeof e === 'string' ? e : e.clone())))
+        const children = this.normal.button.children
+        const start = children.length
+        this.normal.add(...items)
+        this.focused.add(...children.slice(start).map(e => e.clone()))
         return this
     }
     /** 尺寸（像素）；两个版本同步 */
@@ -122,8 +127,8 @@ export interface ScreenOptions {
     updates?: 'auto' | 'interaction'
     /** 国际版按需查询动态物品外观。config.items 未提供该名称时调用。 */
     resolveItem?(name: string): string | number | undefined
-    /** 行为包脚本传给界面的数据：{ 名字: { type, default } } */
-    props?: Record<string, PropSpec>
+    /** 简单属性可直接写类型，如 { title: String }。列表和计时器须写完整声明。 */
+    props?: Record<string, PropSpec | StringConstructor | NumberConstructor | BooleanConstructor | typeof Item>
     /** 跨端动作名。国际版转发给 screen.on，网易客户端交给 OnAction。 */
     actions?: readonly string[]
     /** 初始状态（游戏中运行，每个玩家一份） */
@@ -134,7 +139,7 @@ export interface ScreenOptions {
     methods?: Record<string, (this: any, ...args: any[]) => unknown>
     /**
      * 第一次打开前。逻辑中可用：this.名字（props、state、computed、methods）、this.player、this.mc（@minecraft/server）、this.close()、
-     * this.emit(事件名, …)（脚本用 界面.on() 接收）、this.setInterval / this.setTimeout（界面关闭时自动取消）。
+     * this.nextTick(回调)、this.emit(事件名, …)（脚本用 界面.on() 接收）、this.setInterval / this.setTimeout（界面关闭时自动取消）。
      * 界面文件在构建时会被 Node 导入，不能在开头导入游戏的脚本模块（@minecraft/*），用 this.mc
      */
     onOpen?(this: any): void
@@ -157,6 +162,7 @@ export interface PropSlot {
     tag: string
     native?: { index: number, tag: string }
     rank?: { index: number, tag: string }
+    flow?: { columns: number, column: number, row: number }[]
     rich?: RichPlan[]
 }
 
@@ -238,18 +244,25 @@ interface ScreenRuntimeHook {
     patch(screen: Screen, player: { readonly id: string }, props: Record<string, unknown>, options?: { defer?: boolean }): boolean
     close(screen: Screen, player: { readonly id: string }): void
     isOpen(screen: Screen, player: { readonly id: string }): boolean
+    nextTick(screen: Screen, player: { readonly id: string }, callback: () => void): boolean
 }
 let runtimeHook: ScreenRuntimeHook | undefined
 /** @internal 由 bedrock-cui/runtime/screens 注册 */
 export function _setScreenRuntime(r: ScreenRuntimeHook): void { runtimeHook = r }
-const hook = (): ScreenRuntimeHook => {
+// 同一页面可以同时出现在多个预览中。回调里的 patch 只更新发起点击的预览。
+const previewHooks = new WeakMap<object, ScreenRuntimeHook>()
+/** @internal 浏览器的模拟玩家只属于自己的预览，不覆盖游戏运行时。 */
+export function _bindPreview(player: object, runtime: ScreenRuntimeHook) { previewHooks.set(player, runtime) }
+const hook = (player: object): ScreenRuntimeHook => {
+    const preview = previewHooks.get(player)
+    if (preview) return preview
     if (!runtimeHook) throw new Error('界面的 open() / close() 只能在行为包脚本中使用：在脚本入口导入构建生成的 ./cui.generated.js')
     return runtimeHook
 }
 
 /** @internal 两端共用页面展开和客户端选项卡。仅国际版分配服务端按钮和路由。 */
 export function expandNavigation(id: string, root: Element, data: unknown, renderPage: ReturnType<typeof pageBuilder>,
-    server?: { alloc(): number, manifest: ScreenManifest }) {
+    server?: { alloc(): number, manifest: ScreenManifest }, containerPrefix = '') {
     // 展开页面组：逐层调用子页面函数（组可以嵌套：Tabs 可以在 Router 的子页面里）
     type Group = { el: Router | Tabs, pages: Pages, order: string[], kind: 'router' | 'tabs' }
     const groups: Group[] = []
@@ -262,10 +275,11 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
         const el = queue.shift()!
         if ((el instanceof Router || el instanceof Tabs) && !groups.some((g) => g.el === el)) {
             const kind = el instanceof Router ? 'router' : 'tabs'
-            if (kind === 'router' && !server) throw new Error(id + '：网易画布不支持服务端 Router，客户端切换请用 Tabs')
+            if (kind === 'router' && !server) throw new Error(id + (containerPrefix ? '：原生容器' : '：网易画布') + '不支持服务端 Router，客户端切换请用 Tabs')
             if (kind === 'router' && router) throw new Error(`${id}：每个界面最多一个 Router`)
             const order = Object.keys(el.routes)
-            const pages = new Pages(kind === 'router' ? 'page' : (el.name ?? `tabs${tabsCount++}`))
+            const pages = new Pages(kind === 'router' ? 'page' : containerPrefix + (el.name ?? `tabs${tabsCount++}`))
+            if (containerPrefix) pages.props.cuiContainerTabs = true
             if (server) pages._useAllocator(server.alloc)
             if (kind === 'router') pages.useServerPages()
             pages.startAt(el.start ?? order[0]).setSize(Size.full())
@@ -322,6 +336,13 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
         if (!server) return
         const index = server.alloc(), tag = `@b${index}|`, focusTag = `@b${index}|F`
         const sb = new ScreenButton(index, tag, focusTag)
+        // 不让关闭按钮与普通动作争抢初始焦点。重开时仍优先聚焦上一次点击。
+        if (method === '__close') {
+            // 关闭动作不会重开，不能成为下一次显示时的焦点。
+            sb.remove(sb.focused)
+            sb.normal.setTag(tag).setFocusPrecedence(0)
+        }
+        if (src.focusPrecedence !== undefined) sb.normal.setFocusPrecedence(src.focusPrecedence)
         let control: Element = sb
         const enabled = src.enabled
         if (typeof enabled === 'object' && propIndices(enabled).size) {
@@ -336,13 +357,14 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
             sb.focused.button.setEnabled(enabled)
         }
         place(src, control)
+        const visual = method === '__close' ? sb.normal : sb
         const d = take(src.default), h = take(src.hover), pr = take(src.pressed)
-        if (d.length) sb.default.add(...d)
-        if (h.length) sb.hover.add(...h)
-        if (pr.length) sb.pressed.add(...pr)
+        if (d.length) visual.default.add(...d)
+        if (h.length) visual.hover.add(...h)
+        if (pr.length) visual.pressed.add(...pr)
         const always = [...src.children]
         for (const c of always) src.remove(c)
-        if (always.length) sb.add(...always)
+        if (always.length) visual.add(...always)
         if (selected && src instanceof NavButton && src.selected.children.length) sb.add(new Panel().setSize(Size.full()).setVisible(selected).add(...take(src.selected)))
         replace(src, control)
         server.manifest.buttons.push({ index, tag, focusTag, method, args, ...(page ? { page } : {}) })
@@ -398,10 +420,33 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
     return router
 }
 
+// 与运行时 this 上的内置成员和页面参数代理保留的字段一致。
+const reservedFields = new Set(['player', 'close', 'nextTick', 'refresh', 'emit', 'setInterval', 'setTimeout', 'mc', 'then', 'toJSON'])
+
+/** @internal 允许子组件用解构、剩余参数和展开语法传递字段。仅在取值时分配数据槽。 */
+export function pageArguments(id: string, names: Iterable<string>, read: (name: string) => unknown) {
+    const fields: Record<string, unknown> = Object.create(null)
+    for (const name of names) {
+        if (reservedFields.has(name)) throw new Error(`${id}：页面字段「${name}」是 CUI 保留名，请更换数据或动作名称`)
+        Object.defineProperty(fields, name, { enumerable: true, get: () => read(name) })
+    }
+    return new Proxy(fields, {
+        get(target, key) {
+            if (typeof key !== 'string' || key === 'then' || key === 'toJSON') return undefined
+            if (!Object.hasOwn(target, key)) throw new Error(`${id}：页面中使用了未定义的名字「${key}」，请检查数据和动作声明`)
+            return target[key]
+        },
+    })
+}
+
 /** 一个界面 */
 export class Screen {
     readonly pocket?: Screen
-    constructor(readonly options: ScreenOptions) {
+    readonly options: Omit<ScreenOptions, 'props'> & { props?: Record<string, PropSpec> }
+    constructor(options: ScreenOptions) {
+        const props = options.props && Object.fromEntries(Object.entries(options.props).map(([name, spec]) =>
+            [name, typeof spec === 'function' ? { type: spec } : spec]))
+        this.options = { ...options, props }
         if (options.pocket) this.pocket = new Screen({ ...options, page: options.pocket, pocket: undefined })
         if (options.actions?.length) {
             const methods = {...options.methods}
@@ -410,7 +455,7 @@ export class Screen {
                     Object.hasOwn(options.props ?? {}, name)) throw new Error('无效、重复或冲突的动作名称 ' + name)
                 methods[name] = function (...args: unknown[]) { this.emit(name, ...args) }
             }
-            this.options = {...options, methods}
+            this.options.methods = methods
         }
         if (!options.id?.startsWith('cui_ui:')) throw new Error(`界面 id 必须以 cui_ui: 开头（收到 ${JSON.stringify(options.id)}）`)
         if (typeof options.page !== 'function') throw new Error(`${options.id}：缺少 page（根页面函数，例如 page: (data) => new Page()）`)
@@ -429,15 +474,19 @@ export class Screen {
     }
 
     /** 为玩家打开界面（行为包脚本中）；props 为传给界面的数据，未传的取 computed 或默认值。已打开时更新 props 并重新显示 */
-    open(player: { readonly id: string }, props?: Record<string, unknown>): void { hook().open(this, player, props) }
+    open(player: { readonly id: string }, props?: Record<string, unknown>): void { hook(player).open(this, player, props) }
     /** 只更新已打开界面的指定属性。defer 为 true 时留到下一次显示，不主动刷新。 */
     patch(player: { readonly id: string }, props: Record<string, unknown>, options?: { defer?: boolean }): boolean {
-        return hook().patch(this, player, props, options)
+        return hook(player).patch(this, player, props, options)
+    }
+    /** 本轮界面更新处理完后，在下一次调度执行。关窗自动取消，不代表客户端已绘制。 */
+    nextTick(player: { readonly id: string }, callback: () => void): boolean {
+        return hook(player).nextTick(this, player, callback)
     }
     /** 关闭玩家的这个界面（之后调用 onClose） */
-    close(player: { readonly id: string }): void { hook().close(this, player) }
+    close(player: { readonly id: string }): void { hook(player).close(this, player) }
     /** 玩家是否打开着这个界面 */
-    isOpen(player: { readonly id: string }): boolean { return hook().isOpen(this, player) }
+    isOpen(player: { readonly id: string }): boolean { return hook(player).isOpen(this, player) }
 
     private listeners = new Map<string, Set<(player: any, ...args: any[]) => unknown>>()
     /**
@@ -459,7 +508,7 @@ export class Screen {
     _listeners(event: string): ((player: any, ...args: any[]) => unknown)[] { return [...(this.listeners.get(event) ?? [])] }
 
     /** 构建视图：返回控件树与清单（构建时调用） */
-    build(): { root: Element, manifest: ScreenManifest } {
+    build(screenIndex = 0): { root: Element, manifest: ScreenManifest } {
         const { id, props = {}, methods = {}, computed = {} } = this.options
         // 名字不能重复，也不能是工具名
         const owner = new Map<string, string>()
@@ -491,6 +540,7 @@ export class Screen {
         let next = 0
         const alloc = () => next++
         const manifest: ScreenManifest = { id, data: [], buttons: [] }
+        const richPlans: RichPlan[] = []
         const bindProgress = (value: number | PropRef, max: number | PropRef): PropRef => {
             const operand = (input: number | PropRef): ProgressOperand => {
                 if (typeof input === 'number') return input
@@ -526,34 +576,41 @@ export class Screen {
                 const index = alloc(), tag = `@p${index}|`
                 const slot: PropSlot = { index, tag }
                 slots.push(slot)
-                const ref = new PropRef(kind === 'list' ? `${name}[${i}]` : name, index, tag)
+                const ref = new PropRef(kind === 'list' ? `${name}[${i}]` : name, index, tag, kind === 'flag')
                 ref.defaultValue = kind === 'list' ? (def as unknown[])[i] : def
                 ref._bindProgress = bindProgress
                 if (kind === 'text' && !numeric && !(def instanceof Timer)) ref._bindRich = layout => {
                     const plans = slot.rich ??= []
                     const hit = plans.find(p => p.width === layout.width && p.lines === layout.lines &&
                         p.icons === layout.icons && p.lineGap === layout.lineGap)
-                    if (hit) return hit.start
-                    const start = next
-                    next += richSlots(layout)
-                    plans.push({ ...layout, start })
-                    return start
-                }
-                const derived = (key: 'native' | 'rank') => {
-                    let target = slot[key]
-                    if (!target) {
-                        const index = alloc()
-                        slot[key] = target = { index, tag: `@p${index}|` }
-                    }
-                    return new PropRef(ref.propName, target.index, target.tag).number
+                    if (hit) return hit
+                    const plan: RichPlan = { ...layout, start: next }
+                    next += 2 * richPieces(layout)
+                    plans.push(plan)
+                    richPlans.push(plan)
+                    return plan
                 }
                 if (kind === 'list') ref._list = slots
-                if (kind === 'list') ref._bindFlow = (position, count) => {
+                if (kind === 'list') ref._bindFlow = (position, count, columns) => {
                     if (position !== i || length !== count) throw new Error('Flow 需要按原顺序传入完整列表')
-                    return derived('rank')
+                    // 一份列表可用于多个布局。同列数共享坐标，间距留给各自的控件。
+                    const layouts = slot.flow ??= []
+                    let pair = layouts.find(p => p.columns === columns)
+                    if (!pair) {
+                        pair = { columns, column: alloc(), row: alloc() }
+                        layouts.push(pair)
+                    }
+                    const axis = (index: number) => new PropRef(ref.propName, index, `@p${index}|`).number
+                    return { column: axis(pair.column), row: axis(pair.row) }
                 }
                 // 纯数字沿用单个按钮。混合外观按源槽位分配一次，多个图标和按钮共享。
-                if (!numeric) ref._bindItem = () => derived('native')
+                if (!numeric) ref._bindItem = () => {
+                    if (!slot.native) {
+                        const index = alloc()
+                        slot.native = { index, tag: `@p${index}|` }
+                    }
+                    return new PropRef(ref.propName, slot.native.index, slot.native.tag).number
+                }
                 refs.push(ref)
             }
             // 计时器：组件的速度按构建时的总时长决定，运行时据此检查传入的计时器
@@ -566,17 +623,11 @@ export class Screen {
         }
 
         // 页面函数的参数：只有使用者定义的名字（数据占位与方法引用），框架不放任何东西进去
-        const data = new Proxy({}, {
-            get(_, key) {
-                if (typeof key === 'symbol' || key === 'then' || key === 'toJSON') return undefined
-                if (owner.get(key) === 'methods') return { __method: key } satisfies MethodRef
-                if (owner.has(key)) return channel(key)
-                throw new Error(`${id}：页面中使用了未定义的名字「${key}」（在 props、state、computed 或 methods 中定义它）`)
-            },
-        })
+        const data = pageArguments(id, owner.keys(), key =>
+            owner.get(key) === 'methods' ? { __method: key } satisfies MethodRef : channel(key))
 
         // 根控件也可以直接返回绑定动作的按钮，给展开后的控件留一个父节点。
-        const renderPage = pageBuilder(() => { manifest.local = true })
+        const renderPage = pageBuilder(() => { manifest.local = true }, screenIndex)
         const view = renderPage(this.options.page, data)
         const root = view instanceof Button ? new Panel().setSize(Size.full()).add(view) : view
         if (!(root instanceof Element)) throw new Error(`${id}：page 应返回一个 Page`)
@@ -587,6 +638,11 @@ export class Screen {
         if (router) {
             root.add(router.pages.stayButton())
             manifest.router = { pages: router.order }
+        }
+        // 新增的纵坐标追加在动作之后，旧页面的属性、内容和点击编号保持不变。
+        for (const plan of richPlans) {
+            plan.yStart = next
+            next += richPieces(plan)
         }
         this.lastPages = router ? [router.pages] : []
         return { root, manifest }

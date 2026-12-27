@@ -6,26 +6,31 @@
 [![docs](https://github.com/OneFeiFan/bedrock-cui/actions/workflows/docs.yml/badge.svg)](https://onefeifan.github.io/bedrock-cui/)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-用 JavaScript 编写 Minecraft 基岩版的界面：一棵控件树，编译成游戏的 JSON UI，在浏览器中按游戏的排版规则预览，构建时检查常见问题。
+用纯 JavaScript 编写 Minecraft 基岩版的 JSON UI。用函数组合控件，给页面传入数据，把玩家操作交给项目脚本。CUI 负责布局、数据绑定、浏览器预览和编译。
 
-> An object-oriented UI framework for Minecraft Bedrock JSON UI, with a pixel-accurate browser preview, build-time lint and a runtime for server forms. Documentation is in Chinese.
+> A JavaScript framework for Minecraft Bedrock JSON UI with browser preview and build-time checks. Documentation is in Chinese.
 
-用 `defineUI` 定义页面，用 `props` 和 `actions` 约定数据和点击参数。一个页面可以编译为国际版服务端表单或网易 ModSDK 画布。排版、选项卡和本地开关都用纯 JavaScript 编写。浏览器可预览布局并检查文字越界、遮挡和折行。
+用 `defineUI` 写一份页面，通过 `props` 接收数据，通过 `actions` 通知脚本。同一份页面可以编译成国际版服务端表单和网易 ModSDK 画布。展开说明、切换选项卡等操作由客户端完成。
+
+国际版最低支持 **26.70**。网易版按 ModSDK 接口和项目配置选择版本，独立设置引擎下限。已有项目的清单设置见[构建与打包](docs/guide/packaging.md#最低游戏版本)。
 
 ## 从示例开始
 
-本仓库包含尚未发布到 npm 的功能。在仓库根目录执行 `npm ci` 和 `npm run build`，进入下表任一示例目录后，运行 `node ../../bin/bedrock-cui.mjs dev`。
+[全部 13 组示例](examples/README.md)使用仓库中的 CUI，包含尚未发布到 npm 的功能。在仓库根目录执行 `npm ci`、`npm run build` 和 `node scripts/fetch-vanilla-textures.mjs`。运行 `npm run dev` 可打开[九页示例包](examples/cui_toggle_test/README.md)。其他示例的预览命令和容器包构建方法见示例索引。
 
 | 想做什么 | 示例 | 开发手册 |
 |---|---|---|
-| 先在客户端选择材料，确认时才通知脚本 | [local_catalog](examples/local_catalog/cui.config.mjs) | [本地交互和数据更新](docs/guide/interaction.md) |
-| 让经典版和携带版共用物品格、进度和动作 | [shared_page](examples/shared_page/cui.config.mjs) | [两端如何共用页面](docs/guide/netease.md#和国际版共用页面) |
+| 做活动公告，展开行程后再报名 | [notice_board](examples/notice_board/cui.config.mjs) | [用函数组合页面](docs/guide/screens.md#页面函数) |
+| 在客户端展开说明、切换选项，确认时才通知脚本 | [local_catalog](examples/local_catalog/cui.config.mjs) | [本地交互和数据更新](docs/guide/interaction.md) |
 | 做跨格、自动换行的方块图鉴 | [layout_gallery](examples/layout_gallery/cui.config.mjs) | [网格](docs/guide/components/grid.md)和[行列布局](docs/guide/components/row-column.md) |
+| 在国际版与网易共用页面数据和动作 | [shared_page](examples/shared_page/cui.config.mjs) | [两端如何共用页面](docs/guide/netease.md#和国际版共用页面) |
+| 让列表自动补位，在脚本中排版图文 | [live_recipe](examples/live_recipe/cui.config.mjs) | [Flow](docs/guide/components/grid.md#跳过空项) 和 [RichText](docs/guide/components/text.md#运行时图文) |
 | 在配方文字里插入附加包图标 | [item_icons](examples/item_icons/cui.config.mjs) | [物品外观](docs/guide/components/item-renderer.md#显示附加包里的物品) |
 | 同时切换大图、行内图标和物品格 | [dynamic_icons](examples/dynamic_icons/cui.config.mjs) | [运行时切换图标](docs/guide/components/item-renderer.md#运行时切换图标) |
-| 让列表自动补位，在脚本中排版图文 | [live_recipe](examples/live_recipe/cui.config.mjs) | [Flow](docs/guide/components/grid.md#跳过空项) 和 [RichText](docs/guide/components/text.md#运行时图文) |
+| 原生容器和普通页面复用槽位布局 | [native_container](examples/native_container/cui.config.mjs) | [复用槽位布局](docs/guide/container.md#在普通页面中复用布局) |
+| 在项目脚本中处理两次点选 | [form_slots/preview](examples/form_slots/README.md) | [表单物品格](docs/guide/components/button.md#点选来源和目标) |
 
-浏览器用预览图或立方体占位，原生物品外观以游戏客户端为准。需要操作真实背包时，参考[原生方块容器](docs/guide/container.md)和[十五槽示例](examples/native_container/page.mjs)。已有项目可以通过 [SAPDon](docs/guide/sapdon.md) 接入两端构建。
+浏览器用预览图或立方体占位，原生物品外观以游戏客户端为准。需要操作真实背包时，参考[方块容器和网易独立原生容器](docs/guide/container.md)和[十五槽示例](examples/native_container/page.mjs)。已有项目可以通过 [SAPDon](docs/guide/sapdon.md) 接入两端构建。
 
 ## 快速开始
 
@@ -39,43 +44,51 @@ npm run dev      # 在浏览器中预览
 npm run build    # 构建附加包；npm run pack 同时打包为 .mcaddon
 ```
 
-一个界面写在一个文件中（`ui/*.screen.mjs`）：数据、逻辑、页面各占一块。
+试着写一个活动公告。玩家可以反复展开说明，点“报名”时才通知脚本。把下面的页面保存到 `ui/notice.screen.mjs`，在 `cui.config.mjs` 中导入它并加入 `screens` 数组。
 
 ```js
-import { Anchor, Button, Close, Image, Label, Page, Size, defineUI } from 'bedrock-cui'
+import { Button, ButtonStyle, Color, Image, Label, Page, Size, defineUI, local } from 'bedrock-cui'
 
-// 页面：一个函数，参数是你定义的数据与方法，返回一个 Page
-function ShopPage({ greeting, coinText, buy }) {
-    return new Page().setSize(200, 100).add(
-        new Image('textures/ui/dialog_background_opaque').setSize(Size.full()),
-        new Label(greeting).setSize(160, 10).setAnchor(Anchor.TOP_LEFT).setOffset(10, 10),
-        new Label(coinText).setSize(160, 10).setAnchor(Anchor.TOP_LEFT).setOffset(10, 26),
-        new Button().onClick(buy).setSize(60, 18).setAnchor(Anchor.BOTTOM_RIGHT).add(new Label('购买')),
-        new Close().setSize(12, 12).setAnchor(Anchor.TOP_RIGHT).add(new Label('§4x')),
-    )
-}
+const ink = Color.hex('#303030')
+const style = new ButtonStyle({ default: Color.hex('#425348'), hover: Color.hex('#28652c') })
 
 export default defineUI({
-    id: 'cui_ui:shop',
-    props: { greeting: { type: String, default: '欢迎' } },     // 数据：脚本传入
-    state() { return { coins: 10 } },                              // 逻辑：在游戏中运行
-    computed: { coinText() { return `金币：${this.coins}` } },
-    methods: { buy() { this.coins -= 1 } },
-    page: ShopPage,                                                // 根页面：构建时编译为 JSON UI
+    id: 'cui_ui:notice',
+    props: { detail: { type: String, default: '在村庄广场集合' } },
+    actions: ['join'],
+    page({ detail, join }) {
+        const open = local(false)
+        return new Page().setSize(192, 84).add(
+            new Image('textures/ui/dialog_background_opaque').setSize(Size.full()).setKeepRatio(false),
+            new Label('村庄夜游').setRect(12, 10, 168, 12).setColor(ink),
+            new Label(detail).setRect(12, 30, 168, 12).setColor(ink).setVisible(open.value),
+            new Button().setRect(12, 52, 80, 20).setStyle(style).onClick(open.toggle).add(
+                new Label('展开说明').setVisible(open.value.not()),
+                new Label('收起说明').setVisible(open.value),
+            ),
+            new Button().setRect(100, 52, 80, 20).setStyle(style).onClick(join).add(new Label('报名')),
+        )
+    },
 })
 ```
 
-想在当前界面切换内容，用 `Tabs` 和 `Link`。国际版需要脚本记录翻页历史时，用 `Router` 和 `Back`。
-
-行为包脚本只决定什么时候打开：
+国际版行为包在入口注册一次 `join` 回调。在项目自己的交互事件中调用 `showNotice(player)`。这里仅演示收到报名请求，实际报名条件和记录由项目处理。
 
 ```js
-import { world } from '@minecraft/server'
 import './cui.generated.js'
-import shop from '../ui/shop.screen.mjs'
+import notice from '../ui/notice.screen.mjs'
 
-world.afterEvents.itemUse.subscribe((e) => { if (e.itemStack.typeId === 'minecraft:emerald') shop.open(e.source) })
+notice.on('join', player => {
+    player.sendMessage('已收到报名请求')
+    notice.close(player)
+})
+
+export function showNotice(player) {
+    notice.open(player, { detail: '今晚在村庄广场集合' })
+}
 ```
+
+网易端复用 `notice.screen.mjs`，通过 [`SetCuiData` 和 `OnAction`](docs/guide/netease.md) 传入说明、接收报名动作。需要在客户端切换多页内容时，见 [Tabs](docs/guide/tabs.md)。
 
 已有的 sapdon 项目也可以接入，见手册[在 sapdon 中使用](https://onefeifan.github.io/bedrock-cui/sapdon.html)。
 
@@ -99,7 +112,7 @@ world.afterEvents.itemUse.subscribe((e) => { if (e.itemStack.typeId === 'minecra
 
 ## 参与开发
 
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。问题与建议请提交到 [Issues](https://github.com/OneFeiFan/bedrock-cui/issues)，报告显示问题时请附上截图、平台与游戏版本。
+开发前可以先看[框架职责和优化顺序](docs/design/framework.md)与[贡献指南](CONTRIBUTING.md)。问题与建议请提交到 [Issues](https://github.com/OneFeiFan/bedrock-cui/issues)，报告显示问题时请附上截图、平台与游戏版本。
 
 ## 致谢
 

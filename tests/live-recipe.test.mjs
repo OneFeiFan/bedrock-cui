@@ -167,3 +167,42 @@ test('图文和独立图标共用字符串，切换来源后清除原生编号�
     await h.patch({name:''})
     assert.deepEqual(displayed(), [])
 })
+
+test('配方把行列拆开传给国际版，筛选后仍点击原材料', async t => {
+    const h = run(t, recipe, config)
+    const positions = () => h.boxes().filter(b => /^material\d+$/.test(b.node.name))
+        .map(b => [b.node.name, b.rect.x, b.rect.y])
+    assert.deepEqual(positions(), [['material0',12,30], ['material2',46,30], ['material3',80,30], ['material4',12,64]])
+    const slots = h.manifest.data.find(d => d.name === 'shown').slots
+    const axes = () => slots.map(({ flow: [{column,row}] }) =>
+        [column,row].map(i => Number(h.form().buttons[i].split('|')[1])))
+    assert.deepEqual(axes(), [[0,0],[-1,-1],[1,0],[2,0],[0,1],[-1,-1]])
+    await h.click('toggle')
+    assert.deepEqual(positions(), [['material0',12,30], ['material2',46,30], ['material4',80,30]])
+    await h.click('pick', 4)
+    assert.ok(h.form().buttons.some(s => s.includes('原槽号 4')))
+})
+
+test('富文本纵坐标追加在动作之后，同布局复用，兼容旧位置数据', () => {
+    const make = () => defineUI({ id:'cui_ui:rich_ids', props:{message:{type:String,default:'A\nB'}},
+        actions:['submit'], page:({message,submit}) => new Page().setSize(120,80).add(
+            new RichText(message,{width:100,lines:2,icons:0}).setRect(0,0,100,20),
+            new RichText(message,{width:100,lines:2,icons:0}).setRect(0,20,100,20),
+            new Button().setRect(0,44,60,24).onClick(submit),
+        ) })
+    const screen = make()
+    const {manifest} = screen.build()
+    const plans = manifest.data[0].slots[0].rich
+    assert.equal(plans.length, 1)
+    assert.equal(manifest.buttons[0].index, 5)
+    assert.equal(plans[0].yStart, 6)
+    const {buttons} = screen.previewForm(manifest)
+    assert.equal(buttons[3], '@r3|0')
+    assert.equal(buttons[4], '@r4|B')
+    assert.equal(buttons[7], '@r7|10')
+    const legacy = structuredClone(manifest)
+    delete legacy.data[0].slots[0].rich[0].yStart
+    const old = screen.previewForm(legacy).buttons
+    assert.equal(old[3], '@r3|1000')
+    assert.equal(old[5],buttons[5])
+})

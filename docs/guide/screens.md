@@ -56,15 +56,15 @@ export default shop
 ```
 
 - `id`：界面 id，以 `cui_ui:` 开头（见[工作原理](how-it-works.md)）。
-- `props`：行为包脚本传给界面的数据。每一项写明类型与默认值，见[数据（props）](props.md)。
+- `props` 声明外部传入的数据，简单类型可以省略默认值，见[数据（props）](props.md)。
 - `state()`、`computed`、`methods`：逻辑。状态、由状态计算的值、点击时调用的方法，见[逻辑](logic.md)。
 - `page`：根页面函数，返回一个 `Page`。
 
 ## 页面函数
 
-页面函数只有一个参数：一个对象，包含 props、state、computed、methods 中定义的全部名字，通常用解构取出需要的（`({ coinText, item, buy })`）。数据是占位，显示在控件上；方法交给 `new Button().onClick(方法)`。框架提供的元素都从 `'bedrock-cui'` 导入，不经过这个参数，因此数据与方法可以使用任何名字。
+两端共用的页面函数接收 `props` 和 `actions` 中声明的字段。把数据交给控件，把动作交给 `new Button().onClick(动作)`。国际版还可以读取 `state`、`computed` 和 `methods` 中的字段。
 
-props、state、computed、methods 之间的名字不能重复，否则构建时报错。
+`props`、`state`、`computed`、`methods` 和 `actions` 中的名称不能重复。请避开 `player`、`mc`、`close`、`refresh`、`nextTick`、`emit`、`setInterval`、`setTimeout`、`then` 和 `toJSON`。例如玩家昵称可以写成 `playerName`。
 
 页面由元素组成。除了[搭建界面](elements.md)一章中的控件，界面文件还用到下面这些元素：
 
@@ -77,19 +77,38 @@ props、state、computed、methods 之间的名字不能重复，否则构建时
 | `Tabs({ 名称: 页面函数 })` | 一组子页面，由客户端切换（见[选项卡](tabs.md)） |
 | `Link(名称)`、`Back()`、`Prev()`、`Next()` | 跳转：到某一页、返回、上一页、下一页 |
 
-复杂的页面可以拆成普通的函数（组件），参数自行决定，与 React 的函数组件相同：
+把重复内容抽成普通函数。下面的公告页自己显示标题，把其余数据和动作交给 `details`。函数可以返回一组控件，`add()` 会按顺序接收。
 
 ```js
-import { Button, Label, Panel } from 'bedrock-cui'
+import { Button, Label, Page, defineUI } from 'bedrock-cui'
 
-// 一行商品：名称与购买按钮
-function GoodsRow(goods, index, buy) {
-    return new Panel().setSize(200, 20).setOffset(0, index * 24).add(
-        new Label(goods.name),
-        new Button().onClick(buy, goods.id).setSize(40, 16).add(new Label('购买')),
-    )
+function details({ steps, hint, showHint, join }) {
+    return [
+        steps.map((step, i) => new Label(step).setRect(8, 24 + i * 14, 164, 12)),
+        new Label(hint).setRect(8, 54, 164, 12).setVisible(showHint),
+        new Button().setRect(8, 72, 80, 20).onClick(join).add('报名'),
+    ]
 }
+
+export const notice = defineUI({
+    id: 'cui_ui:notice',
+    props: {
+        title: String, hint: String, showHint: Boolean,
+        steps: { type: Array, max: 2 },
+    },
+    actions: ['join'],
+    page({ title, ...info }) {
+        return new Page().setSize(180, 100).add(
+            new Label(title).setRect(8, 6, 164, 12),
+            details(info),
+        )
+    },
+})
 ```
+
+`...info` 会读取其余所有字段。国际版按读取的字段分配表单数据槽。页面有长列表时，按需解构要交给子组件的字段，可以省下未使用的槽位。
+
+完整示例在仓库的 `examples/notice_board`。进入该目录运行 `node ../../bin/bedrock-cui.mjs dev`，点击“查看行程”和“返回简介”可以在当前页面切换。点击“报名”才会发出 `join`。项目脚本确认报名后传入 `joined: true`，按钮所在的位置会显示“已报名”。国际版在表单重新显示时生效，网易可以更新当前画布。
 
 ## 页面相当于模板
 
@@ -153,6 +172,8 @@ world.afterEvents.itemUse.subscribe((e) => {
 | `shop.open(玩家, props)` | 为玩家打开界面。`props` 可省略，没有传入的项取默认值。界面已经打开时，合并新的值并更新显示 |
 | `shop.close(玩家)` | 关闭玩家的这个界面，之后调用 `onClose()` |
 | `shop.isOpen(玩家)` | 玩家是否打开着这个界面 |
+
+用打开页面的那个对象调用 `patch`、`isOpen`、`nextTick` 和 `close`。两个 `defineUI` 对象即使共用一个 ID 和同一份清单，也不能互相操作对方的页面。复用同一对象时，业务脚本仍须在异步回包后核对会话，避免把旧结果写到重新打开的页面。
 
 玩家正打开着另一个界面时，`open()` 的效果取决于调用的时机：
 

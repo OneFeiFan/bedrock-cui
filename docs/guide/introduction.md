@@ -2,9 +2,9 @@
 
 ## 什么是 bedrock-cui
 
-bedrock-cui 是一个用于编写 Minecraft 基岩版界面的 JavaScript 框架。界面由对象组成的树描述，框架将其编译为游戏使用的 JSON UI，同时提供按游戏规则绘制的浏览器预览和构建时的静态检查。
+用 JavaScript 函数组合控件，CUI 将它们编译成 Minecraft 基岩版的 JSON UI。你可以先在浏览器里调好排版和交互，再接入游戏脚本。
 
-下面是一个最基本的示例：
+例如，下面这张欢迎卡片可以放进公告页，也可以作为任务详情的一部分。
 
 ```js preview=card 220x120
 import { Anchor, Color, Image, Label, Panel, Paragraph, Size } from 'bedrock-cui'
@@ -17,14 +17,22 @@ card.add(
 )
 ```
 
-把这块面板写进一个界面文件后，行为包脚本打开这个界面时，游戏在服务端表单上显示的就是它，而不是原版的按钮列表（见[工作原理](how-it-works.md)）。
+## 从控件到页面
 
-bedrock-cui 的主要特点：
+把卡片放进 `Page`，用 [`defineUI`](screens.md) 声明页面。两端共用的页面通过 `props` 接收数据，通过 `actions` 把操作交给项目脚本。普通页面可以直接打开，无需绑定方块或实体。
 
-- **对象式的界面描述**：每个控件是一个类的实例，属性通过 `setXxx()` 方法或直接赋值修改，不需要手写 JSON。
-- **带类型的值**：尺寸、锚点、颜色分别由 `Size`、`Anchor`、`Color` 表示，拼写错误会在编辑器中提示（见[尺寸与位置](layout.md)、[图片与贴图](images.md#颜色与透明度)）。
-- **界面文件**：一个界面的数据、逻辑与页面写在一个文件中；单页、多页、选项卡是同一种写法，按钮用 `onClick()` 绑定方法，逻辑中可以直接使用游戏的脚本 API，行为包脚本只决定什么时候打开界面（见[界面文件](screens.md)）。
-- **客户端动画**：透明度、位置、尺寸、裁剪比例的动画由游戏客户端播放，不需要脚本刷新（见[动画](animation.md)）。
+做任务列表时，可以按玩家的操作来决定数据放在哪里。
+
+| 玩家操作 | 实现方式 |
+|---|---|
+| 浏览任务 | 用函数组合卡片，通过 `props` 传入标题和内容。参见[控件与组件树](elements.md)和[尺寸与位置](layout.md)。 |
+| 展开详情、切换分类 | 用 [`local`](interaction.md#本地开关) 或 [`Tabs`](tabs.md) 切换已加载的内容，客户端直接响应。 |
+| 领取奖励 | 用按钮触发 `actions` 中的动作，项目脚本核对任务进度、发放奖励并返回结果。 |
+| 查看新的进度 | 国际版表单在下次显示或重新打开时更新。网易可用 `PatchCuiData` 更新当前画布。参见[两端怎么选](netease.md#两端怎么选)。 |
+
+国际版还可以用 `state`、`computed` 和 `methods` 管理页面逻辑。[脚本数据自动更新](interaction.md#脚本数据自动更新)可以合并刷新，已打开的国际版表单仍需重新显示才能呈现新数据。
+
+需要拖动画布或卡片时，用 [Draggable](dragging.md)。需要玩家从背包拖入物品、分堆或合堆时，用 [ContainerPage 和原生槽位](container.md)，由游戏处理库存交互。
 
 ::: tip 预备知识
 文档默认读者已了解 JavaScript（ES 模块与类）以及基岩版附加包的基本结构（资源包、行为包、脚本 API）。相关资料：[MDN JavaScript 指南](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Guide)、[Minecraft 创作者文档](https://learn.microsoft.com/minecraft/creator/)。
@@ -40,16 +48,11 @@ bedrock-cui 的主要特点：
 
 ## 使用方式
 
-bedrock-cui 与 [sapdon](https://github.com/Meteage/sapdon) 配合使用：bedrock-cui 负责界面与预览，sapdon 负责项目结构、清单与打包。
+- 新建项目时，运行 `npx bedrock-cui create <名字>` 生成带示例界面的 SAPDon 项目。
+- 已有 SAPDon 项目可以在构建入口调用 [`useSapdon()`](sapdon.md)，让界面和其他内容一起打包。
+- 自己管理构建流程时，用 `CuiApp.fromConfig(config)` 读取配置。调用 `compile()` 生成国际版界面，调用 [`compileNetease()`](netease.md) 生成网易画布和 Python 绑定。
 
-- **新建项目**：`npx bedrock-cui create <名字>` 生成一个已配置好的 sapdon 项目，附带示例界面。
-- **已有的 sapdon 项目**：安装 bedrock-cui，添加配置文件，在构建入口中调用 `useSapdon()`（见[在 sapdon 中使用](sapdon.md)）。
-
-两种方式使用同一份配置（`cui.config.mjs`），都用 `bedrock-cui dev` 在浏览器中预览。
-
-## 适用范围
-
-独立界面使用 JSON UI，支持国际版[服务端表单](how-it-works.md)和[网易画布](netease.md)，无需绑定实体。需要原生槽位时，另见[原生容器](container.md)。CUI 暂不采用 Ore UI 的 DDUI 表单。
+配置文件默认是 `cui.config.mjs`。运行 `bedrock-cui dev` 可以在浏览器里预览页面。
 
 ## 学习路径
 

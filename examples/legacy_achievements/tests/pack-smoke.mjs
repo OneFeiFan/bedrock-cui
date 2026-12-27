@@ -25,6 +25,8 @@ for (let offset = 0; archive.readUInt32LE(offset) === 0x04034b50;) {
 const code = entries.get('LegacyAchievements_BP/scripts/index.js')?.toString('utf8')
 assert.ok(code, 'Build the addon before running test:pack')
 const pack = JSON.parse(entries.get('LegacyAchievements_BP/manifest.json').toString('utf8'))
+const resource = JSON.parse(entries.get('LegacyAchievements_RP/manifest.json').toString('utf8'))
+for (const manifest of [pack, resource]) assert.deepEqual(manifest.header.min_engine_version, [1, 26, 70])
 const sourcePackage = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 assert.equal(pack.header.version.join('.'), sourcePackage.version, 'Rebuild the pack after changing its version')
 const manifest = JSON.parse(code.split('const screens = ')[1].split(';')[0])['cui_ui:legacy_achievements']

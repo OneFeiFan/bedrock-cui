@@ -46,6 +46,36 @@ const card = new Panel().setSize(160, 36).add(
 
 `item.icon` 也能传物品名或完整的 `idAux`。用同一份数据更新物品格和配方文字，见[运行时切换图标](item-renderer.md#运行时切换图标)。需要游戏处理物品移动、合堆和拆分时，使用[原生容器](../container.md)。
 
+## 点选来源和目标
+
+只需要选中高亮时，用 [本地单选](../interaction.md#选择后再提交)。已有 `ContainerPage` 时，可以[复用槽位布局](../container.md#在普通页面中复用布局)。下面演示项目脚本如何通过普通按钮接收槽号。
+
+用 `setSlotStyle(选中条件)` 给物品按钮加上原版格底、悬停、按下和选中高亮。数量显示在高亮上方。选中条件可以是布尔值、`selected.number.eq(i)` 或[本地开关](../interaction.md#本地开关)的值。只读格用 `setEnabled(false)`，再加文字说明。
+
+```js
+import { Grid, Item, ItemCell, Page, defineUI } from 'bedrock-cui'
+
+const tray = defineUI({
+    id: 'cui_ui:tray',
+    props: {
+        cells: { type: Array, of: Item, max: 4 },
+        selected: { type: Number, default: -1 },
+    },
+    actions: ['tap'],
+    page: ({ cells, selected, tap }) => new Page().add(
+        new Grid(4).setSize(140, 32).setGap(4).add(...cells.map((item, i) =>
+            new ItemCell(item, 32).setSlotStyle(selected.number.eq(i))
+                .setEnabled(i !== 3).onClick(tap, i))),
+    ),
+})
+```
+
+在仓库根目录准备好预览贴图后，进入 `examples/form_slots/preview`，运行 `node ../../../bin/bedrock-cui.mjs dev`。先点钻石，再点空位。点选新位置的钻石并点回原格即可取回。重复点来源会取消，点空来源时有提示，最后一格只读。预览使用模拟数据。
+
+两端收到的都是 `tap(i)`，空槽保留原下标。服务端按玩家保存选中槽号，确认移动前检查来源、目标、权限和数量，客户端收到确认后才改变图标和数量。示例只演示整组移到空位。真实背包、拖拽、拆分和合堆请用[原生容器](../container.md)。
+
+国际版每次提交动作都会结束当前表单，脚本用 `patch` 合并结果，重开时显示。网易客户端通过 `bind_sender` 接入项目的发送函数，等待期间忽略后续点击。服务端拒绝时也要回传提示，客户端用 `apply_result` 更新原画布并解除等待。
+
 ## API
 
 <!-- api: Button -->
@@ -100,6 +130,7 @@ const card = new Panel().setSize(160, 36).add(
 
 | 方法 | 说明 |
 |---|---|
+| `setSlotStyle(selected: boolean \| Expr = false)` | 原版格底与高亮 |
 | `slots()` | 状态面板（按钮 / 开关覆盖） |
 | `setStyle(style: ButtonStyle)` | 设置三态背景 |
 | `onClick(method: { readonly __method: string }, ...args: unknown[])`<br>`onClick(action: LocalAction)` | 点击时调用界面的方法：onClick(buy) 或带参数 onClick(buy, '钻石')（参数须可写成 JSON） |

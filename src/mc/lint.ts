@@ -8,7 +8,7 @@ import { measureText, textWidth, usesUnifont, withMetricsProfile, type MetricsPr
 import { SOLID_TEXTURE, Texture } from '../core/values.js'
 import { GlyphSheet } from '../core/glyphs.js'
 import { InlineIcon } from '../core/inline.js'
-import { batchKey, layout, type Box, type TextureInfo } from '../layout/engine.js'
+import { batchKey, intersect, layout, type Box, type TextureInfo } from '../layout/engine.js'
 
 export interface LintIssue {
     rule: string
@@ -135,10 +135,10 @@ function lintLayoutOnce(roots: RNode[], options: LintOptions = {}): LintIssue[] 
  */
 function lintCoveredText(boxes: Box[]): LintIssue[] {
     const issues: LintIssue[] = []
-    const entries: { b: Box, chain: Box[], i: number }[] = []
+    const entries: { b: Box, chain: Box[], i: number, visible: Box['rect'] }[] = []
     const collect = (b: Box, chain: Box[]) => {
         const c = [...chain, b]
-        entries.push({ b, chain: c, i: entries.length })
+        entries.push({ b, chain: c, i: entries.length, visible: intersect(b.clip, b.rect) })
         b.children.forEach((x) => collect(x, c))
     }
     boxes.forEach((b) => collect(b, []))
@@ -149,7 +149,7 @@ function lintCoveredText(boxes: Box[]): LintIssue[] {
     const texts = entries.filter((e) => e.b.node.type === 'label' && hasText(e.b))
     const images = entries.filter((e) => e.b.node.type === 'image' && e.b.texture)
     for (const t of texts) {
-        const a = t.b.rect
+        const a = t.visible
         const world = entries.filter((e) => together(t, e))
         const firstOf = (z: number, key: string) => world.find((e) => e.b.z === z && batchKey(e.b) === key)?.i ?? Infinity
         const textFirst = firstOf(t.b.z, 'text')
@@ -157,7 +157,7 @@ function lintCoveredText(boxes: Box[]): LintIssue[] {
         for (const im of images) {
             if (im.b.z < t.b.z || !together(t, im)) continue
             if (im.b.z === t.b.z && firstOf(im.b.z, batchKey(im.b)!) < textFirst) continue   // 这种贴图在这一层先出现：先画，文字在上面
-            const c = im.b.rect
+            const c = im.visible
             const ox = Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x), oy = Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y)
             if (ox <= 0.5 || oy <= 0.5) continue
             const k = lca(t.chain, im.chain)

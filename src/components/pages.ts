@@ -11,7 +11,7 @@
  * 同序号的开关一起选中，结果都对。每页还有一个零尺寸的锚点开关，承载初始选中（toggle_group_default_selected）。
  * 再开一个 Pages（不同 group）就是相互独立的另一组状态（例如物品详情弹层：关掉后回到原来那页）。
  */
-import { form, toggleState, type Expr } from '../core/expr.js'
+import { form, lit, toggleState, type Expr } from '../core/expr.js'
 import { Panel, Toggle } from '../core/element.js'
 import { Anchor, Size } from '../core/values.js'
 import { FormButton } from './form.js'
@@ -230,6 +230,13 @@ export class Pages extends Panel {
                 }
             }
             let visible = this.showing(key)
+            // 26.71 再次打开方块容器时，单选组可能没有选中项。
+            // 给初始页显式初值，在其他页都未选中时显示它。
+            if (this.props.cuiContainerTabs && key === startKey) {
+                for (const t of e.links) t.setDefaultState(true)
+                const others = this.pageKeys().filter(k => k !== key).map(k => this.showing(k))
+                visible = others.length ? others.reduce((a, b) => a.or(b)).not() : lit(true)
+            }
             if (mode?.kind === 'title') {
                 // 服务端锚点选中（刚打开表单）时按标题里的页码；没有页码时显示初始页（写成 (标题 − 前缀) = 标题，不写 not (not …)——真机 1.5.3）。
                 // 「标题里是不是这一页」放进一个只读标题的开关（stateFrom）：一条表达式同时读开关状态与全局绑定时，开关变化不会触发重新计算（真机 1.5.2）

@@ -48,7 +48,7 @@ export interface CuiConfig {
     /** 界面：defineUI 定义的界面对象的数组；或「界面 id → 返回根控件的函数」（需要路由方式时写成 { build, routed: true }） */
     screens: Screen[] | Record<string, CuiScreen | Screen>
     netease?: NeteaseOptions
-    /** 国际版把完全相同的控件定义提取为共享模板，默认关闭。 */
+    /** 国际版让相同的控件定义和表单网格外框共用模板，默认关闭。 */
     compact?: boolean
     /** 存放贴图的资源包目录（相对项目根目录），用于预览、静态检查和生成方块图标，缺省 ['res'] */
     textures?: string[]

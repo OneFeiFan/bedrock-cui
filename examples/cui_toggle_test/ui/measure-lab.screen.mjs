@@ -1,22 +1,23 @@
-// 测量实验（1.49.0 / 1.50.0）：位置绑定与裁剪比例绑定的单位与运算
-// 1.49.0 真机：绑定纯常数不合法（Must define a source property name），O2、O3、C1、C3 作废；O4（prop 40）看不见，C2（prop 0.6）满格——1.50.0 全部改用 prop
-// 1.48.0 真机：偏移为 0 的控件都正常，偏移不为 0 的都看不见——怀疑 #anchored_offset_value_x 的单位不是像素
-import { Anchor, Close, Color, defineUI, Image, Label, Panel, Size, Texture } from 'bedrock-cui'
+import { Anchor, Color, defineUI, Image, Label, Page, Panel, Texture } from 'bedrock-cui'
+import { backdrop, closeButton } from '../../vanilla.mjs'
 
 const INK = Color.hex('#3c2814')
 const W = 160, H = 8
 
 export default defineUI({
     id: 'cui_ui:measure_lab',
-    // 1.50.0 真机：O4（40）看不见、O5 / O6（0.25）在 0、C2 / C4（0.6）满格，C1 固定 0.5 右半边可见（clip_direction 'right' = 可见部分靠右）。
-    // 怀疑小数转换后变成 0，位置单位不是像素——1.51.0 全部用整数
-    props: { one: { type: String, default: '1' }, two: { type: String, default: '2' }, twentyfive: { type: String, default: '25' } },   // 默认值即可
+    // 同一个数字分别驱动偏移与裁剪，和固定值对照。
+    props: {
+        one: { type: Number, default: 1 },
+        two: { type: Number, default: 2 },
+        twentyfive: { type: Number, default: 25 },
+    },
 
     page({ one, two, twentyfive }) {
         const X0 = 70
         /** 一条轨道：背景 + 0、¼、½、¾、满五个刻度 */
         const track = (y) => {
-            const t = new Panel().setSize(W, H).setAnchor(Anchor.TOP_LEFT).setOffset(X0, y)
+            const t = new Panel().setRect(X0, y, W, H)
             t.add(new Image(Texture.SOLID).setKeepRatio(false).setColor(Color.hex('#cfc3a3')).setSize(W, H).setAnchor(Anchor.TOP_LEFT))
             for (const q of [0, 1, 2, 3, 4]) t.add(new Image(Texture.SOLID).setKeepRatio(false).setColor(Color.hex('#7a6a4a')).setSize(1, H + 4).setAnchor(Anchor.TOP_LEFT).setOffset(Math.min(q * 40, W - 1), -2))
             return t
@@ -27,22 +28,19 @@ export default defineUI({
         const green = () => new Image(Texture.SOLID).setKeepRatio(false).setColor(Color.hex('#3fa04a')).setSize(W, H).setAnchor(Anchor.TOP_LEFT)
         const row = (name, y, child) => [new Label(name).setColor(INK).setAnchor(Anchor.TOP_LEFT).setOffset(10, y), track(y).add(child)]
 
-        const close = new Close().setSize(12, 12).setAnchor(Anchor.TOP_RIGHT).setOffset(-6, 6)
-        close.default.add(new Label('§4x'))
-        close.hover.add(new Label('§cx'))
 
-        return new Panel().setSize(250, 180).add(
-            new Image('textures/ui/dialog_background_opaque').setSize(Size.full()),
+        return new Page().setSize(250, 180).add(
+            backdrop(),
             new Label('刻度：0  ¼  ½  ¾  满').setColor(INK).setAnchor(Anchor.TOP_LEFT).setOffset(X0, 6),
-            ...row('P0 固定40', 22, bar().setOffset(40, 0)),
-            ...row('P1 1', 40, bar().setOffset(one.number, 0)),
-            ...row('P2 2', 58, bar().setOffset(two.number, 0)),
-            ...row('P3 1÷4', 76, bar().setOffset(one.number.div(4), 0)),
-            ...row('K1 固定¼', 100, green().setClipRatio('left', 0.25)),
-            ...row('K2 1', 118, green().setClipRatio('left', one.number)),
-            ...row('K3 1÷4', 136, green().setClipRatio('left', one.number.div(4))),
-            ...row('K4 25÷100', 154, green().setClipRatio('left', twentyfive.number.div(100))),
-            close,
+            row('P0 固定40', 22, bar().setOffset(40, 0)),
+            row('P1 1', 40, bar().setOffset(one.number, 0)),
+            row('P2 2', 58, bar().setOffset(two.number, 0)),
+            row('P3 1÷4', 76, bar().setOffset(one.number.div(4), 0)),
+            row('K1 固定¼', 100, green().setClipRatio('left', 0.25)),
+            row('K2 1', 118, green().setClipRatio('left', one.number)),
+            row('K3 1÷4', 136, green().setClipRatio('left', one.number.div(4))),
+            row('K4 25÷100', 154, green().setClipRatio('left', twentyfive.number.div(100))),
+            closeButton(),
         )
     },
 })

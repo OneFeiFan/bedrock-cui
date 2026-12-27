@@ -16,13 +16,14 @@ export const screenRuntime = new ScreenRuntime<Player>({
     show(player, spec, onBusy, isActive) {
         const form = new ActionFormData().title(spec.title).body(spec.body)
         for (const b of spec.buttons) { if (b.icon) form.button(b.text, b.icon); else form.button(b.text) }
-        // 刷新时替换旧表单：遇到「玩家正忙」说明旧表单还没关掉，重试前再关一次（只用于刷新，不影响其他附加包的表单）
-        return showForm(player, form, 30, () => { onBusy?.(); if (spec.replace) uiManager.closeAllForms(player) }, isActive)
+        // 替换时运行时已关闭旧表单。重试期间占用界面的可能是别的附加包。
+        return showForm(player, form, 30, onBusy, isActive)
     },
     close(player) { uiManager.closeAllForms(player) },
     lockCamera,
     mc,                                       // 逻辑中的 this.mc
-    schedule(fn) { system.run(fn) },          // 刷新合并到下一刻
+    schedule(fn) { system.run(fn) },
+    nextTick(fn) { system.runTimeout(fn, 1) },
     interval(fn, ticks) { const id = system.runInterval(fn, ticks); return () => system.clearRun(id) },
     timeout(fn, ticks) { const id = system.runTimeout(fn, ticks); return () => system.clearRun(id) },
 })

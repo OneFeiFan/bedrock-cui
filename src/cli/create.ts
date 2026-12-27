@@ -31,7 +31,7 @@ export function create(name: string, options: { description?: string, author?: s
     // 与 sapdon create 相同的 mod.info
     fs.writeFileSync(path.join(dir, 'mod.info'), JSON.stringify({
         name: project, description: options.description ?? 'A bedrock-cui project', author: options.author ?? 'bedrock-cui',
-        version: '1.0.0', min_engine_version: '1.21.0', language: 'js', bp: randomUUID(), rp: randomUUID(),
+        version: '1.0.0', min_engine_version: '1.26.70', language: 'js', bp: randomUUID(), rp: randomUUID(),
     }, null, 2))
 
     // package.json：项目名、依赖、脚本

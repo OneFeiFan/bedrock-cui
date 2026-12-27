@@ -1,24 +1,30 @@
-// node examples/native_container/build.mjs <新目录>
+// node examples/native_container/build.mjs <新目录> [--wide | --local | --inspect]
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { compileContainer } from 'bedrock-cui'
-import { page } from './page.mjs'
+import { page as original } from './page.mjs'
+import { wide } from './wide.mjs'
+import { checklist } from './local.mjs'
+import { inspector } from './inspect.mjs'
 
+const variants = { '--local': checklist, '--wide': wide, '--inspect': inspector }
+const page = Object.hasOwn(variants, process.argv[3]) ? variants[process.argv[3]] : original
 const destination = process.argv[2]
-if (!destination) throw new Error('请指定一个尚不存在的输出目录')
+if (!destination || destination.startsWith('--')) throw new Error('请指定一个尚不存在的输出目录')
 fs.mkdirSync(destination)
 const id = 'cui_demo:lab_bench'
-const version = [1, 0, 1]
+const version = [1, 0, 3]
 
 for (const target of ['bedrock', 'netease']) {
-    const native = compileContainer(page, target)
+    const native = compileContainer(page, target, 'block')
     const netease = target === 'netease'
     const min = netease ? [1, 21, 0] : [1, 26, 70]
     const root = path.join(destination, target)
     function write(relative, data) {
         const file = path.join(root, relative)
         fs.mkdirSync(path.dirname(file), {recursive: true})
-        fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', {flag:'wx'})
+        fs.writeFileSync(file, typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data, null, 2) + '\n', {flag:'wx'})
     }
     for (const issue of native.issues) {
         if (issue.level === 'error') throw new Error(issue.message)
@@ -48,12 +54,33 @@ for (const target of ['bedrock', 'netease']) {
         },
     })
     write('resource_pack/blocks.json', {format_version:[1,1,0], [id]:{sound:'metal'}})
-    write('resource_pack/ui/_ui_defs.json', {ui_defs: Object.keys(native.files)})
-    for (const [name, file] of Object.entries(native.files)) write('resource_pack/' + name, file)
+    const files = {...native.files}
+    const textures = {...native.textures}
+    if (netease) {
+        const ui = compileContainer(page, 'netease', 'standalone')
+        for (const issue of ui.issues) {
+            if (issue.level === 'error') throw new Error(issue.message)
+            console.warn(issue.message)
+        }
+        Object.assign(files, ui.files)
+        Object.assign(textures, ui.textures)
+        const dir = fileURLToPath(new URL('./cuiLabScripts/', import.meta.url))
+        for (const name of ['__init__.py', 'modMain.py', 'server.py', 'client.py']) {
+            write('behavior_pack/cuiLabScripts/' + name, fs.readFileSync(path.join(dir, name), 'utf8'))
+        }
+        write('behavior_pack/cuiLabScripts/page.py',
+            'SCREEN = ' + JSON.stringify(ui.screenName) + '\nSLOTS = ' + ui.slotCount + '\n')
+    }
+    if (Object.keys(files).length) write('resource_pack/ui/_ui_defs.json', {ui_defs: Object.keys(files)})
+    for (const [name, file] of Object.entries(files)) write('resource_pack/' + name, file)
+    for (const [name, bytes] of Object.entries(textures)) write('resource_pack/' + name, bytes)
     write('resource_pack/texts/languages.json', ['en_US','zh_CN'])
     for (const lang of ['en_US','zh_CN']) {
         const title = lang === 'zh_CN' ? page.title : 'Native container lab'
-        write('resource_pack/texts/' + lang + '.lang', 'tile.' + id + '.name=' + title + '\ncui.container.' + page.id + '=' + title + '\n')
+        const hint = page === inspector ? (lang === 'zh_CN' ? '材料 9 格 · 工具 1 格 · 样本 5 格' : '9 inputs / 1 tool / 5 samples')
+            : (lang === 'zh_CN' ? '材料 9 格 · 中转 1 格 · 样本 5 格' : '9 inputs / 1 buffer / 5 samples')
+        write('resource_pack/texts/' + lang + '.lang',
+            'tile.' + id + '.name=' + title + '\ncui.container.' + page.id + '=' + (netease ? title : hint) + '\n')
     }
-    console.log(target, id, page.slotCount, Object.keys(native.files))
+    console.log(target, id, page.slotCount, Object.keys(files))
 }

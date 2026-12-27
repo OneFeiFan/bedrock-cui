@@ -1,9 +1,9 @@
-import { Anchor, Color, ContainerPage, Label, Slot, SlotGrid } from 'bedrock-cui'
+import { Color, ContainerPage, Label, Slot, SlotGrid } from 'bedrock-cui'
 
 const caption = (text, x, y, width) => new Label(text).setColor(Color.hex('38464b')).setLocalize(false)
-    .setAnchor(Anchor.TOP_LEFT).setOffset(x, y).setSize(width, 10)
+    .setRect(x, y, width, 10)
 
-// 一份布局，两个目标。示例只演示物品存取，15 格都能自由读写。
+// 方块、网易独立容器和材料选择页共用此布局，15 个槽号保持一致。
 export const page = new ContainerPage('lab_bench', '原生容器试验台', 15).setSize(162, 68).add(
     caption('材料', 0, 0, 54),
     new SlotGrid(0, 3, 3).setOffset(0, 13),

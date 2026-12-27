@@ -25,6 +25,7 @@ test('create：用 sapdon 的项目模板建项目，加上 bedrock-cui 的配�
     assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['bedrock-cui', 'sapdon'])
     assert.equal(pkg.scripts.dev, 'bedrock-cui dev')
     const info = JSON.parse(fs.readFileSync(path.join(dir, 'mod.info'), 'utf8'))
+    assert.equal(info.min_engine_version, '1.26.70')
     assert.match(info.bp, /^[0-9a-f-]{36}$/); assert.match(info.rp, /^[0-9a-f-]{36}$/)
     assert.match(fs.readFileSync(path.join(dir, 'main.mjs'), 'utf8'), /useSapdon\(config, \{ GRegistry, UISystemRegistry, addPacketResolver \}\)/)
     assert.throws(() => create(dir), /已存在/)

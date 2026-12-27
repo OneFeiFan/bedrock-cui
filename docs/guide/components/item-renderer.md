@@ -1,5 +1,7 @@
 # ItemRenderer
 
+在[原生容器](../container.md#读取真实槽位)中，用 `new ItemRenderer(slot(0).item)` 显示第 0 格的只读镜像。实际取放仍在 `Slot(0)` 上完成。
+
 `ItemRenderer` 让游戏按物品栏里的样子绘制物品。可以单独放在 `Page`、`Panel`、`Row` 和 `Grid` 中，也可以放在按钮里。页面无需绑定机器、方块坐标或背包槽位。
 
 ```js preview=card 170x64

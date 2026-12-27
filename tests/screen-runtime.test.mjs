@@ -29,6 +29,70 @@ function setup(options) {
 }
 
 const P = { id: 'player-1' }
+
+test('普通页面使用 tap 和同名参数时，两个按钮各自保留编号和焦点', async t => {
+    const calls = []
+    const { screen, m, platform, click } = setup({
+        id: 'cui_ui:shortcuts',
+        state() { return { keys: [3] } },
+        methods: { tap(name, index) { calls.push([name, index, this.keys[0]]) } },
+        page: ({ tap }) => new Page().setSize(120, 60).add(
+            new Button().setRect(0, 0, 50, 20).onClick(tap, 'cells', 0),
+            new Button().setRect(60, 0, 50, 20).onClick(tap, 'cells', 0),
+        ),
+    })
+    t.after(() => { screen.close(P); _setScreenRuntime(undefined) })
+    assert.equal(m.moves, undefined)
+    assert.equal(m.slotTaps, undefined)
+    assert.equal(m.buttons.length, 2)
+    const [first, second] = m.buttons
+    assert.notEqual(first.index, second.index)
+    screen.open(P)
+    await click('tap', 1)
+    assert.deepEqual(calls, [['cells', 0, 3]])
+    const { buttons } = platform.shown.at(-1).form
+    assert.equal(buttons[first.index].text, first.tag)
+    assert.equal(buttons[second.index].text, second.focusTag)
+})
+
+test('nextTick 等待异步事件与合并显示，只执行一次，重开不继承旧回调', async () => {
+    const frames = [], calls = []
+    let resolve
+    const { screen, platform, click } = setup({
+        id: 'cui_ui:tick',
+        props: { note: { type: String } },
+        methods: { submit() {
+            this.nextTick(() => calls.push(this.note))
+            this.emit('accept')
+        } },
+        page: d => new Page().add(new Label(d.note), new Button().onClick(d.submit)),
+    })
+    platform.nextTick = fn => frames.push(fn)
+    screen.on('accept', async player => {
+        await new Promise(r => { resolve = r })
+        screen.patch(player, {note:'done'})
+        assert.equal(screen.nextTick(player, () => calls.push(platform.shown.length)), true)
+    })
+    assert.equal(screen.nextTick(P, () => calls.push('closed')), false)
+    screen.open(P)
+    await click('submit')
+    assert.equal(frames.length, 0)
+    resolve()
+    await tick()
+    assert.equal(platform.shown.length, 2)
+    assert.deepEqual(calls, [])
+    assert.equal(frames.length, 1)
+    frames.shift()()
+    assert.deepEqual(calls, ['done', 2])
+    screen.nextTick(P, () => calls.push('stale'))
+    await tick()
+    assert.equal(platform.shown.length, 2)
+    screen.close(P)
+    screen.open(P)
+    frames.shift()()
+    assert.deepEqual(calls, ['done', 2])
+    screen.close(P)
+})
 const shopOptions = (calls = []) => ({
     id: 'cui_ui:shop',
     props: { item: { type: Item, default: { text: '钻石', icon: 'textures/items/diamond' } }, vip: { type: Boolean } },
@@ -677,4 +741,68 @@ test('列表超出通道数时每次打开只提示一次，仍按固定槽号�
     assert.equal(warn.mock.calls.length, 1)
     assert.match(warn.mock.calls[0].arguments[0], /limited.*goods.*2.*1/)
     assert.equal(platform.shown.at(-1).form.buttons[0].text, '@p0|苹果')
+})
+
+test('服务端表单的收集按钮优先获得焦点，收集到上限和重置后仍可操作', async t => {
+    // progress-lab 已改为本地计数，这里单独覆盖服务端提交后的焦点恢复。
+    const { screen, platform, m, click } = setup({
+        id: 'cui_ui:server_progress',
+        state() { return { count: 3 } },
+        computed: { caption() { return '已收集 ' + this.count + ' / 8' } },
+        methods: {
+            add() { this.count = Math.min(8, this.count + 1) },
+            reset() { this.count = 0 },
+        },
+        page: ({ caption, add, reset }) => new Page().setSize(180, 48).add(
+            new Label(caption).setRect(0, 0, 150, 12),
+            new Button().setRect(0, 22, 80, 22).setFocusPrecedence(20).onClick(add),
+            new Button().setRect(90, 22, 80, 22).onClick(reset),
+            new Close().setRect(160, 0, 12, 12),
+        ),
+    })
+    t.after(() => { screen.close(P); _setScreenRuntime(undefined) })
+    const ui = CuiApp.fromConfig({ namespace: 'n', screens: [screen] }).compile().files['ui/n.json']
+    const priorities = []
+    JSON.stringify(ui, (key, value) => {
+        if (key === 'default_focus_precedence') priorities.push(value)
+        return value
+    })
+    assert.deepEqual(m.buttons.map(b => b.method), ['add', 'reset', '__close'])
+    assert.deepEqual(priorities, [20, 100, 10, 100, 0])
+    screen.open(P)
+    const caption = m.data.find(d => d.name === 'caption').slots[0]
+    for (const count of [4,5,6,7,8,8,0]) {
+        const index = count ? 0 : 1
+        await click(m.buttons[index].method)
+        const { buttons } = platform.shown.at(-1).form
+        assert.equal(buttons[caption.index].text, caption.tag + '已收集 ' + count + ' / 8')
+        assert.equal(buttons[m.buttons[index].index].text, m.buttons[index].focusTag)
+        assert.equal(screen.isOpen(P), true)
+    }
+    await click('__close')
+    assert.equal(screen.isOpen(P), false)
+})
+
+test('同一玩家重开同名的不同页面对象时，旧对象不能操作新会话', async () => {
+    const make = () => defineUI({id: 'cui_ui:session', props: {title: String},
+        page: ({title}) => new Page().setSize(120,40).add(new Label(title).setRect(0,0,100,12))})
+    const a = make(), b = make(), platform = fakePlatform()
+    const rt = new ScreenRuntime(platform)
+    rt.register({[a.id]: a.build().manifest})
+    rt.open(a, P, {title:'A'})
+    rt.close(a, P)
+    rt.open(b, P, {title:'B'})
+    assert.equal(rt.isOpen(a,P), false)
+    assert.equal(rt.patch(a,P,{title:'过期'}), false)
+    assert.equal(rt.nextTick(a,P,()=>assert.fail()), false)
+    rt.open(a,P,{title:'过期'})
+    rt.close(a,P)
+    await tick()
+    assert.equal(rt.isOpen(b,P), true)
+    assert.equal(platform.shown.length, 2)
+    assert.match(platform.shown.at(-1).form.buttons[0].text, /B$/)
+    rt.open(b,P,{title:'更新'})
+    await tick()
+    assert.match(platform.shown.at(-1).form.buttons[0].text, /更新$/)
+    rt.close(b,P)
 })

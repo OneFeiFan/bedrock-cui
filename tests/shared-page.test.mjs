@@ -4,6 +4,62 @@ import { Button, Close, Image, Item, Label, Link, Next, Page, Prev, ProgressBar,
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 
+test('两端都支持转交剩余参数、简写属性和直接加入多组子控件', () => {
+    const props = Object.freeze({ title: String, ready: Boolean, total: Number, badge: Item })
+    const cards = ({ ready, total, badge, open }) => [
+        new Label(total).setRect(0, 16, 42, 12).setVisible(ready),
+        [false, null, undefined, new Button().setRect(0, 34, 60, 20).onClick(open, 0).add(['详情'])],
+        new Image(badge).setRect(76, 34, 16, 16),
+    ]
+    function page(data) {
+        assert.deepEqual(Object.keys(data), [...Object.keys(props), 'open'])
+        assert.ok('ready' in data && !('missing' in data))
+        const { title, ...rest } = data
+        return new Page().setSize(100, 60).add(new Label(title).setRect(0, 0, 80, 10), cards({ ...rest }))
+    }
+    const options = { id: 'cui_ui:cards', props, actions: ['open'], page, pocket: page }
+    const screen = defineUI(options)
+    const full = defineUI({ ...options, props: Object.fromEntries(Object.entries(props).map(([key,type]) => [key,{type}])) })
+    const compile = s => new CuiApp('cards').addScreen(s).compile()
+    const result = compile(screen), original = compile(full)
+    assert.deepEqual(result.files, original.files)
+    assert.deepEqual(result.screens, original.screens)
+    assert.deepEqual(result.issues.filter(i => i.level === 'error'), [])
+    assert.deepEqual(result.screens[screen.id].buttons.map(b => b.args), [[0]])
+    const netease = compileNeteaseScreen(screen)
+    assert.deepEqual(netease, compileNeteaseScreen(full))
+    assert.match(netease.python, /OnAction\('open'/)
+    assert.deepEqual(netease.issues.filter(i => i.level === 'error'), [])
+    const one = new Label('只加一次')
+    const list = new Page().add([one, ['A', one]], 'B')
+    assert.deepEqual(list.children.map(c => c.text), ['只加一次', 'A', 'B'])
+    assert.throws(() => new Page().add([[one]]), /clone/)
+    assert.throws(() => new Page().add([{}]), /add\(\)/)
+})
+
+test('独立的显示条件自动包裹文字，保持位置和数据槽，枚举字段不分配未读属性', () => {
+    const screen = defineUI({
+        id: 'cui_ui:visibility',
+        props: { title: String, ready: Boolean, unused: Number },
+        page(data) {
+            assert.equal(Object.keys(data).length, 3)
+            return new Page().add(new Label(data.title).setRect(12, 9, 96, 12).setVisible(data.ready))
+        },
+    })
+    const { root, manifest } = screen.build()
+    assert.deepEqual(manifest.data.map(d => d.name), ['title','ready'])
+    const nodes = finalize(root)
+    const labels = ready => drawOrder(layout(nodes, {
+        viewport: [180, 96],
+        data: (name, source, scope) => name === '#form_button_text'
+            ? ['@p0|公告', ready ? '@p1|' : ''][scope.collection.index] : '',
+    })).filter(b => b.node.type === 'label')
+    assert.deepEqual(labels(false), [])
+    const [label] = labels(true)
+    assert.deepEqual(label.lines, ['公告'])
+    assert.deepEqual([label.rect.x, label.rect.y, label.rect.w, label.rect.h], [12, 9, 96, 12])
+})
+
 test('同一页面以相同槽号生成两端动作，一个数据模型供两端读取', () => {
     const screen = defineUI({
         id: 'cui_ui:sample',

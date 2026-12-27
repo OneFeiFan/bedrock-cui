@@ -9,7 +9,8 @@
  * - 集合项（FormButton）编译成 sapdon 真机验证过的写法：正方形 grid + grid_position + 内层负偏移 + 集合绑定。
  */
 import { SOLID_TEXTURE } from '../core/values.js'
-import { compileExpr, evalExpr, hasRefs, isExpr, lit, PropRef, type Expr } from '../core/expr.js'
+import { slotPrefix } from '../core/slotData.js'
+import { compileBinding, evalExpr, hasRefs, isExpr, lit, PropRef, type Expr } from '../core/expr.js'
 import type { Anim } from '../core/anim.js'
 import { snapshotRoot, type Element } from '../core/element.js'
 import { walk, type RNode } from '../core/node.js'
@@ -143,7 +144,10 @@ class Compiler {
             }
             // 国际版 26.52 从表单文字去掉标记后，纯数字绑定到 #text 会空白。只保护显示，保留语言键和数值运算。
             const expr = key === 'text' && v instanceof PropRef && !p.localize ? lit('§r').plus(v) : v
-            const c = compileExpr(expr, `${key[0]}${dynIndex++}_`)
+            const stages: { source: string, target: string }[] = []
+            const c = compileBinding(expr, `${key[0]}${dynIndex++}_`, stages)
+            if (!p.cuiNativeSource && c.controls.some(c => c.control.startsWith(slotPrefix)))
+                throw new Error(n.path + '：普通页面不能读取原生槽位，请改为传入页面数据')
             Object.assign(vars, c.variables)
             if (c.globals.length && c.controls.length) {
                 this.issues.push({ rule: 'mixed-sources', level: 'warning', path: n.path, message: `${key} 的表达式同时读全局绑定（${c.globals.join('、')}）与开关状态：真机里开关变化不会触发重新计算。把全局条件放进一个 stateFrom 开关，再按开关名读` })
@@ -163,6 +167,9 @@ class Compiler {
             // 跨区域读开关状态：不写 resolve_sibling_scope（原版主界面标签页的写法；只有兄弟控件才写 true）
             for (const ctl of c.controls) {
                 bindings.push({ binding_type: 'view', source_control_name: ctl.control, ...(ctl.siblingScope ? { resolve_sibling_scope: true } : {}), source_property_name: ctl.property, target_property_name: ctl.local, ...this.cond() })
+            }
+            for (const stage of stages) {
+                bindings.push({ binding_type: 'view', source_property_name: stage.source, target_property_name: stage.target, ...this.cond() })
             }
             bindings.push({ binding_type: 'view', source_property_name: c.text, target_property_name: spec.target, ...this.cond() })
             if (spec.prop) out[spec.prop] = spec.target
@@ -197,6 +204,7 @@ class Compiler {
             case 'stack': out.type = 'stack_panel'; out.orientation = p.orientation ?? 'vertical'; break
             case 'grid': out.type = 'grid'; out.grid_dimensions = p.dims; break
             case 'item_renderer':
+                if (p.itemRendererData) throw new Error(n.path + '：普通页面不能读取原生槽位，请改为传入页面数据')
                 out.type = 'custom'
                 out.renderer = 'inventory_item_renderer'
                 out.property_bag = { ...out.property_bag as object, '#item_id_aux': isExpr(p.itemIdAux) ? 0 : p.itemIdAux }
@@ -228,6 +236,9 @@ class Compiler {
             case 'button': {
                 key = `${n.name}@${p.template ?? 'common.button'}`
                 vars.$pressed_button_name = p.pressedName ?? 'button.form_button_click'
+                // 纯点击层不读取文字或贴图，也要在接收点击的按钮自身绑定集合序号。
+                if (inCollection === 'form_buttons' && vars.$pressed_button_name === 'button.form_button_click' && !declaredCollections.size)
+                    bindings.push({ binding_type: 'collection_details', binding_collection_name: inCollection })
                 if (p.focusPrecedence !== undefined) out.default_focus_precedence = p.focusPrecedence
                 const s = n.slots!
                 // 悬停 / 按下态没写内容时沿用默认态：游戏里悬停只画 hover 控件，空的话内容会消失
@@ -342,12 +353,16 @@ export interface CompileResult {
  * 编译一个命名空间：`roots` 的每个键是一个顶层元素（可被 `@命名空间.键` 引用）。
  */
 export function compileNamespace(namespace: string, roots: Record<string, Element>, options: CompileOptions = {}): CompileResult {
+    return compileSnapshots(namespace, Object.entries(roots).map(([name, el]) => [name, snapshotRoot(el, name)]), options)
+}
+
+/** @internal 容器需要在 Row、Grid 等展开后按实际几何尺寸生成携带版布局。 */
+export function compileSnapshots(namespace: string, roots: [string, RNode][], options: CompileOptions = {}): CompileResult {
     const c = new Compiler(namespace)
     const json: Json = { namespace }
     const all: RNode[] = []
-    for (const [name, el] of Object.entries(roots)) {
+    for (const [name, n] of roots) {
         c.always = options.alwaysRoots ? options.alwaysRoots.includes(name) : true
-        const n = snapshotRoot(el, name)
         // Text 的行内控件到快照阶段才展开。只在快照上解析，避免双端编译相互污染。
         walk([n], node => {
             const p = node.props
@@ -366,5 +381,6 @@ export function compileNamespace(namespace: string, roots: Record<string, Elemen
         all.push(n)
     }
     Object.assign(json, c.hoisted)
-    return { json, issues: [...lint(all, options), ...lintLayout(all, options), ...c.issues] }
+    // 每个顶层定义单独引用。不同页面在同一视口里的投影不构成遮挡。
+    return { json, issues: [...lint(all, options), ...all.flatMap(root => lintLayout([root], options)), ...c.issues] }
 }

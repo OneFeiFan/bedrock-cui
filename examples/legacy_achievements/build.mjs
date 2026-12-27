@@ -13,6 +13,7 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const output = path.join(root, 'dev')
 const stage = path.join(output, '.build')
 const name = 'LegacyAchievements'
+const minimumEngine = [1, 26, 70]
 const examplePackage = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const version = examplePackage.version.split('.').map(Number)
 // Check scripts against exactly the API versions requested by the shipped pack.
@@ -177,7 +178,7 @@ async function build() {
   const description = 'Java 1.11.2 旧版成就图 · bedrock-cui 基岩版复刻'
   write(bp, 'manifest.json', {
     format_version: 2,
-    header: { name: '旧日成就 · 行为包', description, uuid: uuids.behavior, version, min_engine_version: [1, 26, 0] },
+    header: { name: '旧日成就 · 行为包', description, uuid: uuids.behavior, version, min_engine_version: minimumEngine },
     modules: [
       { type: 'data', uuid: uuids.behaviorData, version },
       { type: 'script', language: 'javascript', entry: 'scripts/index.js', uuid: uuids.behaviorScript, version },
@@ -190,7 +191,7 @@ async function build() {
   })
   write(rp, 'manifest.json', {
     format_version: 2,
-    header: { name: '旧日成就 · 资源包', description, uuid: uuids.resource, version, min_engine_version: [1, 26, 0] },
+    header: { name: '旧日成就 · 资源包', description, uuid: uuids.resource, version, min_engine_version: minimumEngine },
     modules: [{ type: 'resources', uuid: uuids.resourceModule, version }],
     dependencies: [{ uuid: uuids.behavior, version }],
     metadata: { authors: ['bedrock-cui achievement replica'], generated_with: { 'bedrock-cui': [frameworkVersion] } },
@@ -215,7 +216,7 @@ async function build() {
   write(output, name + '.mcaddon', archive)
   write(output, 'build-report.json', {
     pack: name + '.mcaddon',
-    version, minimumEngine: [1, 26, 0],
+    version, minimumEngine,
     serverApi: scriptModules.find((module) => module.module_name === '@minecraft/server').version,
     serverUiApi: scriptModules.find((module) => module.module_name === '@minecraft/server-ui').version,
     frameworkVersion,

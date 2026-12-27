@@ -3,7 +3,7 @@
  * 翻页、定时器照常工作；发出的事件、聊天消息与游戏 API 的调用写进日志（浏览器中没有游戏）。
  */
 import type { Signal } from '../core/reactivity.js'
-import type { Screen, ScreenManifest } from '../core/screen.js'
+import { _bindPreview, type Screen, type ScreenManifest } from '../core/screen.js'
 import type { ServerPaging } from '../core/serverPagesShared.js'
 import { batch } from '../core/reactivity.js'
 import { ScreenRuntime } from '../runtime/screenRuntime.js'
@@ -42,9 +42,11 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
     const player = new Proxy(real, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : fake[k as string]) }) as { id: string }
     const rt: ScreenRuntime = new ScreenRuntime({
         show(_, spec) {
-            o.title.value = spec.title
-            o.formButtons.value = spec.buttons.map((b) => b.text)
-            o.formButtonIcons.value = spec.buttons.map((b) => b.icon ?? '')
+            batch(() => {
+                o.title.value = spec.title
+                o.formButtons.value = spec.buttons.map((b) => b.text)
+                o.formButtonIcons.value = spec.buttons.map((b) => b.icon ?? '')
+            })
             o.onShow?.()
             return new Promise((resolve) => { pending = resolve })
         },
@@ -74,6 +76,10 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
             if (!locked) queueMicrotask(() => { if (!rt.isOpen(screen, player)) o.log('界面已关闭') })
         },
         schedule: (fn) => queueMicrotask(fn),
+        nextTick(fn) {
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn())
+            else queueMicrotask(fn)
+        },
         interval: (fn, ticks) => { const h = setInterval(fn, ticks * 50); return () => clearInterval(h) },
         timeout: (fn, ticks) => { const h = setTimeout(fn, ticks * 50); return () => clearTimeout(h) },
         warn: message => o.log(message),
@@ -81,13 +87,14 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
         mc: mock('mc', o.log),
     })
     rt.register({ [screen.id]: o.paging ? { ...o.manifest, paging: o.paging } : o.manifest })
+    _bindPreview(player, rt)
     rt.open(screen, player, o.props)
     return {
         patch(props) { return rt.patch(screen, player, props) },
         click(index) {
             if (!pending) return false
             const r = pending; pending = undefined
-            const b = o.manifest.buttons.find((x) => x.index === index)
+            const b = o.manifest.buttons.find(button => button.index === index)
             const nav: Record<string, string> = { __close: '关闭界面', __back: '返回上一页', __next: '下一页', __prev: '上一页' }
             if (b) o.log(b.method === '__link' ? `点击了跳转：到「${String(b.args[0])}」` : nav[b.method] ? `点击了按钮：${nav[b.method]}` : `点击了按钮：调用 ${b.method}(${b.args.map((a) => JSON.stringify(a)).join(', ')})`)
             r({ canceled: false, selection: index })

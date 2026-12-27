@@ -8,7 +8,7 @@
 
 使用 SAPDon 的工程可以通过 [useSapdon 登记网易画布](sapdon.md#登记网易画布)，和物品、方块一次构建。只需生成多个页面及其 Python 绑定时，使用同一份配置调用 `CuiApp.fromConfig(config).compileNetease()`。
 
-想让玩家分堆、合堆和使用真实背包时，用[原生方块容器](container.md)。独立画布适合按钮与数据显示。
+需要真实背包和分堆操作时，可以用[独立原生容器](container.md#网易独立原生容器)或[方块容器](container.md#接入已有方块)。只用按钮点选时见[表单物品格](components/button.md#点选来源和目标)。
 
 ## 两端怎么选
 
@@ -135,7 +135,7 @@ const materials = defineUI({
     actions: ['pick'],
     page: ({ cells, pick }) => new Page().setSize(100, 60).add(
         new Grid(2).setGap(4).setSize(76, 36).add(
-            ...cells.map((cell, i) => new ItemCell(cell, 36).onClick(pick, i)),
+            cells.map((cell, i) => new ItemCell(cell, 36).onClick(pick, i)),
         ),
     ),
 })
@@ -152,7 +152,7 @@ const netease = compileNeteaseScreen(materials)
 | 文字、数字 | `new Label(title)` 显示文字。数值比较用 `selected.number.eq(i)` |
 | 可见性 | `setVisible(enabled)` 控制显示，`setEnabled(enabled)` 控制点击。零是有效数字，空字符串、假和空值表示缺失 |
 | 物品 | `{ text: '3', icon: 'textures/items/apple' }`。物品格用 `ItemCell`，单独显示用 `ItemRenderer` |
-| 列表 | 指定 `max`。数组用空值保留空位，索引从 0 开始。一个国际版控件只能绑定一个数据槽，第二个值交给外层控件 |
+| 列表 | 指定 `max`。数组用空值保留空位，索引从 0 开始。国际版可以为内容和显示条件分别绑定一个[数据槽](props.md#限制) |
 | 动作 | `onClick(pick, i)` 的附加参数在构建时确定，必须能写成 JSON。关闭用 `new Close()` |
 
 共用页面支持 `String`、`Number`、`Boolean`、`Item` 和定长上限的 `Array`。网易编译器会拒绝需要执行 JavaScript 的 `state`、`computed`、`methods`、生命周期和服务端 `Router`。需要这些能力时，把状态和动作处理留在各端的运行时代码中。原来的 `compileNeteaseScreen(namespace, build)` 继续支持网易原生网格与字段绑定。
@@ -173,7 +173,7 @@ import { compileNeteaseScreen } from 'bedrock-cui/netease'
 
 const layout = side => ({ cells, amount, pick }) => new Page().setSize(96, 56).add(
     new Grid(2).setGap(4).setRect(8, 4, 80, side).add(
-        ...cells.map((item, i) => new ItemCell(item, side).setName('cell' + i).onClick(pick, i)),
+        cells.map((item, i) => new ItemCell(item, side).setName('cell' + i).onClick(pick, i)),
     ),
     new ProgressBar(amount, 8).setRect(8, 44, 80, 6),
 )

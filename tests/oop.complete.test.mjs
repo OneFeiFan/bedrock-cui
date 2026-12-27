@@ -18,7 +18,7 @@ test('面向对象 API 完整：每个控件类的可写属性都有同名的 se
         ts.forEachChild(sf, (n) => { if (ts.isClassDeclaration(n) && n.name) decl[n.name.text] = n })
     }
     // 一次设置多项的便捷方法，不对应单个属性
-    const COMBINED = new Set(['setRect', 'setAnchor', 'setPlacement', 'setUV', 'setStyle', 'setWidth', 'setHeight', 'setVariable', 'setRaw', 'setButtonBase', 'setBindingAlways'])
+    const COMBINED = new Set(['setRect', 'setAnchor', 'setPlacement', 'setUV', 'setStyle', 'setSlotStyle', 'setWidth', 'setHeight', 'setVariable', 'setRaw', 'setButtonBase', 'setBindingAlways'])
     const classes = ['Panel', 'Stack', 'Grid', 'Image', 'ItemRenderer', 'ItemCell', 'Label', 'Button', 'Toggle', 'CollectionItem', 'Raw', 'Row', 'Column', 'Scroll',
         'Paragraph', 'Text', 'Flow', 'RichText', 'FormButton', 'FormGate', 'Pages']
     const missing = []

@@ -47,7 +47,7 @@ test('defineUI：声明与名字的错误在构建时报出并说明改法', () 
     assert.throws(() => defineUI({ id: 'shop', page: () => new Panel() }), /cui_ui:/)
 })
 
-test('使用数据的控件：快照时自动包上读取对应按钮的容器——位置与尺寸移到容器上，控件填满容器；一个控件用两项数据报错', () => {
+test('数据绑定保留位置与尺寸，同一个表达式不能读取两个表单槽', () => {
     const { root } = shop().build()
     const [r] = finalize(root)
     const g = r.children.find((c) => c.name === 'greeting')
@@ -56,7 +56,7 @@ test('使用数据的控件：快照时自动包上读取对应按钮的容器�
     assert.equal(g.children[0].type, 'label')
     assert.deepEqual(g.children[0].props.size, ['100%', '100%'])
     assert.equal(r.children.find((c) => c.name === 'second').props.index, 4, '列表的第 2 项')
-    const two = defineUI({ id: 'cui_ui:t', props: { a: { type: String }, b: { type: Boolean } }, page: ({ a, b }) => new Panel().add(new Label(a).setSize(10, 10).setVisible(b)) })
+    const two = defineUI({ id: 'cui_ui:t', props: { a: Boolean, b: Boolean }, page: ({ a, b }) => new Panel().add(new Label('提示').setSize(20, 10).setVisible(a.and(b))) })
     assert.throws(() => finalize(two.build().root), /只能使用一个 prop/)
 })
 

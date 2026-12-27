@@ -19,6 +19,8 @@ import type { TextStyle } from '../core/values.js'
 import { GLYPH_TOP, LINE_HEIGHT, textWidth, withMetricsProfile } from '../font/metrics.js'
 import { NO_LINE_END, NO_LINE_START, parseRich, PLAIN, styleCodes, type RunStyle } from '../font/rich.js'
 
+import { SlotItem } from '../core/slotData.js'
+
 /** 排版单位：一段文字（单词 / 一个字 / 一个空格，前面可能带格式码）或一个图标 */
 type Unit = { text: string } | { icon: InlineIcon }
 
@@ -189,7 +191,7 @@ export class Text extends Element {
                     cell.props.size = [p.icon.advance, rowH]
                     const { source, size } = p.icon
                     const img = source instanceof Texture ? new Image(source)
-                        : typeof source === 'object' ? ItemRenderer._bound(source) : new ItemRenderer(source)
+                        : typeof source === 'object' && !(source instanceof SlotItem) ? ItemRenderer._bound(source) : new ItemRenderer(source)
                     img.setSize(size, size)
                     img.props.anchor = 'top_left'; img.props.offset = [0, p.icon.size === 16 ? 0 : textY + GLYPH_TOP]
                     cell.add(img)
