@@ -63,7 +63,9 @@ function detailPage(a, state) {
   page.add(detail)
   return page
 }
-function achievementPage({ statuses, headerTitle, countText }) {
+function achievementPage(data) {
+  // 属性首次读取的顺序决定表单通道，保留标题、计数、34 个状态的原有顺序。
+  const { headerTitle, countText, statuses } = data
   const full = Length.pct(100)
   const root = new Page().setName('legacy_achievements').setSize(full.minus(16),full.minus(16)).setMaxSize(512,304)
   // Pixel bevels keep a thin frame at every viewport size. Stretching the old
