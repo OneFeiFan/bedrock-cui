@@ -28,6 +28,21 @@ node examples/native_container/build.mjs out-native
 
 要试不同尺寸的槽位，运行 `node examples/native_container/build.mjs out-wide --wide`。[宽版示例](../../examples/native_container/wide.mjs)用同一份 JS 生成两端的方块容器，经典界面为 248 × 202，携带版把中转和样本上下排列。两种示例共用方块和包标识，测试时只加载一套。宽版目前只做了离线验证。
 
+## 方块容器能否收发机器数据
+
+在国际版 26.71 的方块容器里，可以用 `local()` 切换说明，也可以用 `slot(i)` 读取物品状态。要让合成按钮通知服务端、让机器进度驱动当前窗口，尚未验证出可用的正式版通道。请保留原有动作入口，不要让打开、刷新、放入物品或关闭容器触发配方。
+
+要复核某个游戏版本，在仓库根目录运行 `node examples/native_container/build.mjs out-channel --channel`。单独在空白测试世界加载生成的两份包。这个版本只注册方块容器，国际版测试时会暂用玩家的标题和动作栏。两端共用[页面和槽号](../../examples/native_container/channel/page.mjs)，都不读写测试物品。使用空手打开空的试验台，先确认 Local 能切换，再分别点 Craft 和 Rail。
+
+| 目标 | 观察什么 |
+|---|---|
+| 国际版 | [服务端脚本](../../examples/native_container/channel/server.js)在开窗后轮流发送 5、25、50、75、100。检查窗口内的 TITLE、SUB、BAR 是否随之变化。关窗后查看 CLOSE 的发送次数、输入、快捷栏和脚本事件计数。计数有变化时，还要核对事件能否区分两个动作。 |
+| 网易版 | [界面代理](../../examples/native_container/channel/client.py)只绑定新增的两个按钮和读数。[服务端](../../examples/native_container/channel/server.py)收到一次点击才增加一次计数。Craft 只回显，Rail 让进度每半秒前进 5%。中途关窗再打开，应收到当前进度。请用经典和携带版分别核对。 |
+
+PC 国际版 26.71 经典布局的两轮实机对照中，服务端收到了[打开](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontaineropenedafterevent?view=minecraft-bedrock-stable)和[关闭](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontainerclosedafterevent?view=minecraft-bedrock-stable)事件。开窗期间发送了 66 轮和 33 轮，三个窗口内读数一直显示占位符。两次关窗时输入、快捷栏和脚本事件计数均为 0。测试所用的按钮标识和 HUD 绑定未能传递机器动作和进度。`Raw` 只能写入 JSON，不能替游戏注册事件。
+
+网易示例目前仅通过离线模拟。进度按玩家保存在内存里，离线时清除。接入真实机器前，还要由服务端核对正在查看的方块、玩家权限和任务状态。不要把测试回显作为结算依据。
+
 ## 编写布局
 
 下面用四个输入位置和一个独立位置组成五格容器。三个原生目标共用编号和布局。
@@ -235,6 +250,68 @@ const picker = defineUI({
 一个包有多个国际版容器时，从 `bedrock-cui` 导入 `mergeContainerFiles`，将各次编译的完整结果传给 `mergeContainerFiles(bench, box)`。用返回值完成第 2 步，避免逐页写入时覆盖共用入口。每个方块仍使用自己编译结果中的 `block`。从旧版升级时移除本项目旧的 `ui/cui_route_<id>.json` 登记。新增文件后若仍显示旧布局，完全退出游戏再启动。
 
 国际版示例最低引擎为 26.70。根据[正式版更新记录](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog)，Mojang 建议保留原生画布，对 `data_driven_container` 命名空间的修改没有向后兼容保证。升级游戏或叠加修改同一入口的资源包时，请重新核对布局和槽位。
+
+## 加工期间锁住物品
+
+用服务端的 `slots.setItemLocked(index, locked)` 锁住格子里**当前的物品**。锁定后玩家不能取走它。空格没有物品可锁，结果格上锁也会阻止正常领取。网易还要单独[限制漏斗](#限制漏斗)，否则底部漏斗能抽走带锁物品。
+
+`compileContainer` 和 `app.compileContainer` 的方块产物都提供 `server` 字符串。需要物品锁时将它写入行为包，每种容量各用一个模块。运行上面的 `--channel` 示例会生成下面两个文件。示例不会自动修改玩家物品。
+
+| 目标 | 行为包内文件 | 创建方式 |
+|---|---|---|
+| 国际版 | `scripts/cui_slots.js` | 传入方块的 `Container` |
+| 网易版 | `cuiLabScripts/cui_slots.py` | 传入世界物品组件、方块坐标和维度编号 |
+
+国际版在可写的服务端回调中取得方块库存。下面的 `block` 由项目按维度、坐标和方块 ID 核对过。
+
+```js
+import { BlockSlots } from './cui_slots.js'
+
+const slots = new BlockSlots(block.getComponent('minecraft:inventory').container)
+const changed = slots.setItemLocked(10, true)
+```
+
+网易版在同一脚本包里导入生成的模块，使用相同的槽号。
+
+```python
+import mod.server.extraServerApi as api
+from .cui_slots import BlockSlots
+
+items = api.GetEngineCompFactory().CreateItem(api.GetLevelId())
+slots = BlockSlots(items, pos, dimension)
+changed = slots.setItemLocked(10, True)
+```
+
+只有本次改动了锁才返回真。已经处于目标状态时返回假，跳过写入。槽号越界、容量不符、空槽、已有其他锁模式或写入回读失败时抛出异常。捕获异常后重新读取方块，确认锁定成功再开工。
+
+任务只记录自己加过的锁。完成、取消和拆机前先核对方块和物品归属，再对这些物品调用 `slots.setItemLocked(10, false)`，Python 用 `False`。别把本来就锁住的物品一起解锁。关窗不代表任务结束，存档重载后也要按任务记录恢复。每次调用只处理一格，多格操作由项目协调。
+
+网易 Mod PC 3.10.0.497243 单人实测，生成的模块能阻止 Shift 取出工具，同窗解锁后可取出，原有来源标记保留。国际版使用 [ContainerSlot.lockMode](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/containerslot?view=minecraft-bedrock-stable#lockmode)，本次只做了离线验证。
+
+## 限制漏斗
+
+网易方块省略 `hopper` 时沿用游戏默认规则。要禁止进出，设置 `{input: false, output: false}`。只让上方漏斗向指定格子输入时，可以复用两端布局，单独给网易副本加规则。
+
+```js
+import { compileContainer, ContainerPage, SlotGrid } from 'bedrock-cui'
+
+const page = new ContainerPage('sample_box', '样本盒', 3).add(new SlotGrid(0, 3, 1))
+const bedrock = compileContainer(page, 'bedrock')
+const netease = compileContainer(page.clone().setHopper({
+    input: [{ face: 1, slots: [0, 1] }],
+    output: false,
+}), 'netease')
+```
+
+`defineContainer({ id, title, slotCount, hopper, page })` 也接受同一份规则。`input` 可用布尔值或非空列表，`face` 是游戏面编号 0–5，1 表示上面。每个面只写一次，槽号从 0 开始。空列表在引擎中可能放开限制，CUI 会拒绝编译。`output` 只控制底部能否漏出，不能按槽号筛选。详见[网易自定义容器](https://github.com/MCNeteaseDevs/netease-bedrock-wiki/blob/main/mcguide/20-玩法开发/15-自定义游戏内容/2-自定义方块/3-特殊方块/11-自定义容器.md)。
+
+国际版[正式方块容器](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_block_entity?view=minecraft-bedrock-stable)未找到等价配置。传入漏斗规则时，国际版和网易独立容器会报错。上例国际版只共用排布，不保证阻止漏斗。
+
+### 结果格只取不放
+
+网易服务端 `PlayerTryPutCustomContainerItemServerEvent` 可以拒绝向空格放入物品。目标格已有同种物品时可能只发生 `TryAdd`，实测写入 `cancel` 仍会合堆。客户端限制可改善操作反馈，不能替代服务端权限。
+
+拆分后给剩余产物更换批次标记，能在部分操作中阻止放回，但也会使分次领取的产物无法在背包里正常合堆。CUI 不会自动改写产物标签。要求严格只取且保留正常合堆时，请保留项目已有的服务端领取流程。
 
 ## 验证和限制
 

@@ -23,6 +23,7 @@ defineUI({ id: 'cui_ui:empty',
 })
 const reactiveBox = defineContainer({
     id: 'reactive', title: '清单', slotCount: 1,
+    hopper: {input: [{face: 1, slots: [0]}], output: false},
     page(profile) {
         const mark = local(false)
         return new Panel().setSize(profile === 'classic' ? 120 : 160, 40).add(
@@ -31,6 +32,10 @@ const reactiveBox = defineContainer({
     },
 })
 const png: Uint8Array = compileContainer(reactiveBox, 'netease').textures['textures/bedrock_cui/solid.png']
+const script: string = compileContainer(reactiveBox, 'netease').server
+const output: boolean | undefined = compileContainer(reactiveBox, 'netease').block.components['netease:block_container']?.hopper?.output
+// @ts-expect-error 不能按槽号指定漏出
+reactiveBox.setHopper({input: false, output: [0]})
 const monitor = defineContainer({
     id: 'meter', title: '工具', slotCount: 1,
     page(profile, slot) {
@@ -52,6 +57,8 @@ box.renderSlots(index => index)
 // @ts-expect-error 编译原生容器不会生成物品转移表单
 compileContainer(box, 'bedrock', 'form')
 const standalone = compileContainer(box, 'netease', 'standalone')
+// @ts-expect-error 独立容器没有方块物品锁模块
+standalone.server
 standalone.screenName.toUpperCase()
 // @ts-expect-error 独立画布不生成方块
 standalone.block

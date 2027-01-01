@@ -48,10 +48,12 @@ node examples/native_container/build.mjs lab-packs
 node examples/native_container/build.mjs lab-wide --wide
 node examples/native_container/build.mjs lab-local --local
 node examples/native_container/build.mjs lab-inspect --inspect
+node examples/native_container/build.mjs lab-channel --channel
 node examples/slot_gallery/build.mjs gallery-packs
 ```
 
 - `lab-packs` 分别生成国际版和网易版的方块容器包。加载对应端的双包后使用 `cui_demo:lab_bench`。经典布局下，左侧是材料九宫格，中间是中转格，右侧是五个样本格。国际版 26.71 若仍显示两排连续格子，请核对[资源包入口](../docs/guide/container.md#接入已有方块)。网易还可以用木棍触发独立容器。
+- `lab-channel` 只测试[方块容器通信](../docs/guide/container.md#方块容器能否收发机器数据)。国际版检查窗口内能否收到 HUD 数据，网易检查原生界面代理能否回显服务端进度。仅用于测试世界。
 - `lab-wide` 是同一试验台的[宽版布局](native_container/wide.mjs)，混排四种格子尺寸，携带版单独排布。
 - `lab-local` 在 15 个原生槽位下方增加了[分拣清单](native_container/local.mjs)。勾选三项查看进度条，切到说明页再返回，清单保留到关窗。
 - `lab-inspect` 生成[工具检查台](native_container/inspect.mjs)。在工具格放入用过的镐，查看放大图和耐久条。槽位读数待实机验证。四个试验台包每次只加载一套。

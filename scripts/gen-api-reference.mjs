@@ -42,7 +42,8 @@ const PAGES = [
         ]],
         ['容器', [
             ['defineContainer', '在页面函数里组合本地开关、说明和真实槽位。返回 ContainerPage。'],
-            ['ContainerPage', '声明工作区和容量。setPocketLayout 指定携带版排布，renderSlots 将指定布局投影到普通页面。'],
+            ['ContainerPage', '声明工作区和容量。setPocketLayout 指定携带版排布，renderSlots 将指定布局投影到普通页面，setHopper 设置网易方块漏斗权限。'],
+            ['HopperRules', '网易方块的静态漏斗规则。input 接受布尔值或按面列出的槽号，output 控制能否从底部漏出。'],
             ['SlotGrid', '从指定槽号开始按行排列。setCellSize、setGap、setBackground 分别设置边长、间距和格底。'],
             ['Slot', '指定槽号的单格，尺寸和格底沿用 SlotGrid 的写法。'],
             ['SlotData', '容器页面中 slot(i) 返回的选中状态、数量文字、物品外观、耐久和储量读数。'],
@@ -50,7 +51,7 @@ const PAGES = [
             ['compileContainer', '编译原生容器。默认生成方块容器，网易独立原生容器用 standalone。'],
             ['mergeContainerFiles', '合并多个容器的界面文件，给同一资源包中的国际版方块生成共用入口。'],
             ['ContainerTarget', '编译目标，取 bedrock 或 netease。'],
-            ['CompiledContainer', '方块配置、界面文件、内置贴图和检查结果。'],
+            ['CompiledContainer', '方块配置、界面文件、内置贴图和检查结果。server 是可选接入的 BlockSlots 服务端模块源码。'],
             ['CompiledStandaloneContainer', '网易独立容器的 screenName、槽位数、界面文件、内置贴图和检查结果。'],
         ]],
         ['组件', [

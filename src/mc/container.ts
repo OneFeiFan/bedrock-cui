@@ -12,6 +12,7 @@ import { walk, type RNode } from '../core/node.js'
 import { layout, type Box, type Rect } from '../layout/engine.js'
 import { evalOffset, parseSize, usesChildren } from '../layout/units.js'
 import { compileSnapshots, type CompileResult } from './compile.js'
+import { blockSlotScript } from './containerServer.js'
 
 export type ContainerTarget = 'bedrock' | 'netease'
 type Json = Record<string, unknown>
@@ -19,11 +20,45 @@ const cell = 18
 type RenderSlot = (index: number, side: number, background?: Texture) => Element
 type Profile = 'classic' | 'pocket'
 
+/** 方块的静态漏斗权限。按面指定输入时，每个面只能声明一次。 */
+export interface HopperRules {
+    input: boolean | readonly {face: number, slots: readonly number[]}[]
+    output: boolean
+}
+
+interface NativeHopper {
+    input: boolean
+    input_slot?: {face: number, slot: number[]}[]
+    output: boolean
+}
+
+function hopperConfig(rules: HopperRules, count: number): NativeHopper {
+    if (!rules || typeof rules.output !== 'boolean' || Object.keys(rules).some(k => k !== 'input' && k !== 'output'))
+        throw new Error('漏斗权限需要 input 和布尔值 output')
+    const {input, output} = rules
+    if (typeof input === 'boolean') return {input, output}
+    // 网易会把空列表解释为允许全部。错误的白名单不能扩大权限。
+    if (!Array.isArray(input) || !input.length) throw new Error('漏斗 input 请用布尔值或非空的输入面列表')
+    const faces = new Set<number>()
+    const input_slot = Array.from(input, rule => {
+        const {face, slots} = rule ?? {}
+        if (!Number.isInteger(face) || face < 0 || face > 5 || faces.has(face))
+            throw new Error('漏斗输入面须为 0–5 的整数且不能重复')
+        faces.add(face)
+        if (!Array.isArray(slots) || !slots.length || new Set(slots).size !== slots.length ||
+            !Array.from(slots).every(i => Number.isInteger(i) && i >= 0 && i < count))
+            throw new Error('漏斗输入槽号不能为空、重复或超出容器容量')
+        return {face, slot: [...slots]}
+    })
+    return {input: true, input_slot, output}
+}
+
 /** 在页面函数中使用 local()。两套布局共用容量和槽号，页面函数只在构建时执行。 */
 export function defineContainer(options: {
     id: string
     title: string
     slotCount: number
+    hopper?: HopperRules
     page: (profile: Profile, slot: (index: number) => SlotData) => Panel
 }): ContainerPage {
     const {id, title, slotCount, page} = options
@@ -36,13 +71,29 @@ export function defineContainer(options: {
         return root
     }
     const classic = build('classic')
-    return new ContainerPage(id, title, slotCount).setSize(...dimensions(classic)).add(classic)
+    const result = new ContainerPage(id, title, slotCount).setSize(...dimensions(classic)).add(classic)
         .setPocketLayout(build('pocket'))
+    if (options.hopper !== undefined) result.setHopper(options.hopper)
+    return result
 }
 
 /** 共用工作区。原生容器和普通页面可以复用槽位的位置与编号。 */
 export class ContainerPage extends Panel {
     private pocketLayout?: Panel
+    private hopperRules?: NativeHopper
+
+    /** 返回独立的网易方块配置，避免多个方块共用可变的槽号数组。 */
+    get hopper(): NativeHopper | undefined {
+        const rules = this.hopperRules
+        if (!rules?.input_slot) return rules && {...rules}
+        return {...rules, input_slot: rules.input_slot.map(({face, slot}) => ({face, slot: [...slot]}))}
+    }
+
+    /** 仅网易方块支持。省略时沿用引擎默认值。 */
+    setHopper(rules: HopperRules): this {
+        this.hopperRules = hopperConfig(rules, this.slotCount)
+        return this
+    }
 
     constructor(readonly id: string, readonly title: string, readonly slotCount: number) {
         super()
@@ -124,11 +175,14 @@ export interface CompiledStandaloneContainer {
 }
 
 export interface CompiledContainer {
+    /** 可选写入行为包的 BlockSlots 服务端模块源码。国际版为 JS，网易为 Python。 */
+    server: string
     /** 仅合并对应字段，保留方块的其他描述、组件与方块实体属性。 */
     block: {
         description: {base_block?: string}
         components: Json & {
             'minecraft:block_entity'?: {container: {slot_count: number, title: string, show_ui_on_interaction: boolean}}
+            'netease:block_container'?: {container_size: number, screen_name: string, custom_description: string, hopper?: NativeHopper}
         }
     }
     /** 自定义画布的资源包路径，按顺序追加至 ui/_ui_defs.json。国际版只接入原生网格时跳过这些文件。 */
@@ -410,6 +464,9 @@ export function compileContainer(page: ContainerPage, target: ContainerTarget, h
     const max = netease ? 108 : 54
     if (!Number.isInteger(slotCount) || slotCount < 1 || slotCount > max)
         throw new Error(target + ' 容器工作区容量应为 1–' + max)
+    const hopper = page.hopper
+    if (hopper !== undefined && (!netease || standalone))
+        throw new Error('漏斗权限仅适用于网易方块容器，当前目标无法执行该规则')
     const ns = (standalone ? 'cui_ui_container_' : 'cui_container_') + id
     const collection = standalone ? 'netease_ui_container' : netease ? 'netease_container' : 'container_items'
     // 原生目标每格都有独立的集合上下文，分组不改变槽号。
@@ -474,10 +531,11 @@ export function compileContainer(page: ContainerPage, target: ContainerTarget, h
     if (netease) {
         json['screen@common.inventory_screen_common'] = {close_on_player_hurt: true, variables: profiles}
         if (standalone) return {files, textures, issues, screenName: ns + '.screen', slotCount}
-        return {files, textures, issues, block: {
+        return {files, textures, issues, server: blockSlotScript(target, slotCount), block: {
             description: {base_block: 'netease_container'},
             components: {'netease:block_container': {
                 container_size: slotCount, screen_name: ns + '.screen', custom_description: title,
+                ...(hopper === undefined ? {} : {hopper}),
             }},
         }}
     }
@@ -485,7 +543,7 @@ export function compileContainer(page: ContainerPage, target: ContainerTarget, h
     // 标题键同时用于原生网格的译文和可选画布的匹配。相同容量不能共用匹配条件。
     const key = 'cui.container.' + id
     if (key.length > 256) throw new Error('国际版容器标题键过长')
-    const result = {files, textures, issues, block: {
+    const result = {files, textures, issues, server: blockSlotScript(target, slotCount), block: {
         description: {},
         components: {'minecraft:block_entity': {
             container: {slot_count: slotCount, title: key, show_ui_on_interaction: true},

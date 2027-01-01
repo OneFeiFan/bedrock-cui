@@ -115,6 +115,66 @@ for side in ('client', 'server'):
 from cuiLabScripts.modMain import CuiLab
 main = CuiLab()
 main.init_server()
+
+if '--channel' in sys.argv:
+    from cuiLabScripts.page import SCREEN
+    assert SCREEN == 'cui_container_lab_bench.screen'
+    proxies = {}
+    api = sys.modules['mod.client.extraClientApi']
+    api.GetSystem = lambda ns, name: systems[name]
+    api.GetUIScreenProxyCls = lambda: System
+    api.GetNativeScreenManagerCls = lambda: engine
+    engine.instance = lambda: engine
+    engine.RegisterScreenProxy = lambda screen, path: proxies.setdefault(screen, path)
+    engine.UnRegisterScreenProxy = lambda screen, path: proxies.pop(screen)
+    System.GetScreenNode = lambda self: self
+    System.UpdateScreen = lambda self, force: None
+    main.init_client()
+    server, client = systems['Server'], systems['Client']
+    path, name = proxies[SCREEN].rsplit('.', 1)
+    proxy = getattr(importlib.import_module(path), name)
+    first = proxy(SCREEN, None)
+    first.OnCreate()
+    assert first.read_reply() == 'read 0  0%' and not timers
+    first.craft({})
+    assert first.read_reply() == 'craft 1  0%' and not timers
+    first.rail({})
+    assert first.read_reply() == 'startRail 2  5%' and len(timers) == 1
+    stale = dict(server.clients['p'])
+    first.OnDestroy()
+    timers.pop()()
+    assert first.read_progress() == 5
+    next_view = proxy(SCREEN, None)
+    next_view.OnCreate()
+    client.reply(dict(stale, revision=999))
+    client.reply(dict(server.clients['p'], progress=95, revision=1))
+    first.craft({})
+    server.receive(dict(__id__='p', ticket=1, action='read'))
+    server.receive(dict(__id__='p', ticket=1, action='craft'))
+    assert next_view.read_reply() == 'startRail 2  10%'
+    other = []
+    send = server.NotifyToClient
+    server.NotifyToClient = lambda player, key, data: other.append((player, data))
+    server.receive(dict(__id__='q', ticket=1, action='read'))
+    server.receive(dict(__id__='q', ticket=1, action='craft'))
+    server.NotifyToClient = send
+    assert [p for p, _ in other] == ['q', 'q']
+    assert other[-1][1]['count'] == 1 and other[-1][1]['progress'] == 0
+    server.leave(dict(id='q'))
+    assert next_view.read_reply() == 'startRail 2  10%'
+    for percent in range(15, 101, 5):
+        timers.pop()()
+        assert next_view.read_progress() == percent
+    assert not timers and not opens and not writes
+    next_view.rail({})
+    server.leave(dict(id='p'))
+    timers.pop()()
+    assert not timers and not server.clients
+    client.Destroy()
+    assert not proxies
+    print('channel ok')
+    sys.exit(0)
+
 main.init_client()
 from cuiLabScripts.page import SCREEN, SLOTS
 
