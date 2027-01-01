@@ -79,6 +79,38 @@ function setup(t, root, options = {}) {
 const rootWith = (...children) => at(new Panel(), 'root', 200, 120).add(...children)
 const drag = (width = 80, height = 60) => at(new Draggable(), 'drag', width, height)
 
+test('表单重显切换焦点控件，鼠标停留仍高亮，离开后不会恢复', t => {
+    const ui = defineUI({
+        id:'cui_ui:hover_restore', actions:['pick'],
+        page: d => {
+            const slot = at(new Button().onClick(d.pick), 'slot', 28, 28)
+            slot.hover.add(new Image(Texture.SOLID).setName('focusedFill'))
+            return rootWith(slot)
+        },
+    })
+    const {root,manifest} = ui.build()
+    const {index,tag,focusTag} = manifest.buttons.find(b=>b.method==='pick')
+    const frames = []
+    const {preview, send, box} = setup(t, root, {
+        onFormButton(i) {
+            assert.equal(i,index)
+            preview.formButtons.value = Object.assign([], {[index]:focusTag})
+        },
+    })
+    globalThis.requestAnimationFrame = f => frames.push(f)
+    const point = type => send(type,14,14,{pointerType:'mouse'})
+    for (const leave of [false,true]) {
+        preview.formButtons.value=Object.assign([], {[index]:tag})
+        point('pointermove')
+        assert.ok(box('focusedFill'))
+        point('pointerdown')
+        point('pointerup')
+        if (leave) point('pointerleave')
+        frames.splice(0).forEach(f=>f(1))
+        assert.equal(Boolean(box('focusedFill')), !leave)
+    }
+})
+
 test('web preview: built-in solid texture renders tinted pixels without a caller-supplied asset', (t) => {
     const solid=at(new Image(Texture.SOLID).setColor(Color.hex('#123456')).setAlpha(0.5),'solid',80,20)
     const unknown=at(new Image('textures/missing'),'missing',20,20,100,0)

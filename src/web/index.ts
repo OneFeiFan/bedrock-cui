@@ -532,7 +532,14 @@ export function mountPreview(el: HTMLElement, options: PreviewOptions): Preview 
         } else {
             t.props.onPress?.()
             const idx = clicked.scope.collection?.index
-            if (idx !== undefined) options.onFormButton?.(idx, formButtons.value[idx] ?? '')
+            if (idx !== undefined) {
+                options.onFormButton?.(idx, formButtons.value[idx] ?? '')
+                // 表单重显会替换普通和聚焦按钮。指针仍在原地时按新布局重新命中，
+                // 不用上次选择来着色，也不为触控、移出或已结束的预览恢复焦点。
+                if (!touch && !disposed && hover.value === t.path) requestAnimationFrame(() => {
+                    if (!disposed && !gesture && hover.value === t.path) hover.value = hit(...point)?.node.path
+                })
+            }
         }
     }
     screen.addEventListener('pointerdown', (e) => {
