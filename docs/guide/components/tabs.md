@@ -1,6 +1,6 @@
 # Tabs
 
-`Tabs` 是一组在客户端切换的子页面（选项卡）：用开关切换，表单不关闭。它与跳转元素在界面构建时展开，所以要放在界面文件的页面中。用法见[选项卡](../tabs.md)；需要在服务端切换（鼠标不动也能连续点击、点击按钮后停留在原来的页）时，用 [`Router`](../pages.md)。
+`Tabs` 在客户端切换子页面。两端普通页面都能使用。原生容器里可用于切换说明，真实[槽位](slots.md)必须放在选项卡外。它与跳转元素在界面构建时展开，所以要放在界面文件的页面中。用法见[选项卡](../tabs.md)；需要在服务端切换（鼠标不动也能连续点击、点击按钮后停留在原来的页）时，用 [`Router`](../pages.md)。
 
 ```js preview=bag 220x80
 import { Anchor, Color, Image, Label, Link, Page, Size, Tabs, Texture, defineUI } from 'bedrock-cui'

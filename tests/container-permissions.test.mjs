@@ -22,8 +22,8 @@ test('漏斗规则按方块编译，未设置的旧页面和独立容器保持�
     assert.deepEqual(config(first).hopper, expected)
     config(first).hopper.input_slot[0].slot.pop()
     assert.deepEqual(config(compileContainer(page, 'netease')).hopper, expected)
-    assert.throws(() => compileContainer(page, 'bedrock'), /漏斗权限/)
-    assert.throws(() => compileContainer(page, 'netease', 'standalone'), /漏斗权限/)
+    assert.throws(() => compileContainer(page, 'bedrock'), /bedrock\/block machine\.hopper.*漏斗权限/)
+    assert.throws(() => compileContainer(page, 'netease', 'standalone'), /netease\/standalone machine\.hopper.*漏斗权限/)
     for (const input of [true, false]) {
         const hopper = {input, output: !input}
         assert.deepEqual(config(compileContainer(box().setHopper(hopper), 'netease')).hopper, hopper)

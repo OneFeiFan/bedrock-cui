@@ -2,6 +2,15 @@
 
 ## 未发布
 
+- 手册按页面选择、项目配置、交互和平台接入重新编排。用 `npm run example -- 目录名` 启动源码示例，组件参考列出设置参数和原生槽位用法。
+
+- 在 `containers` 里登记原生页面，项目编译、Sapdon 构建和浏览器预览共用配置。用 `compileContainers(target)` 单独取得方块配置和独立容器信息。
+- 普通页面可直接接收 `reactive()` 对象。脚本修改字段和列表后按原有策略更新页面。`ItemCell` 与 `ItemRenderer` 共用贴图和原生图标的切换逻辑。
+
+- `CuiApp` 在选定目标后构建页面。只编译网易画布时跳过国际版表单和 JS 状态初始化。两端共用字段与动作校验，`actions` 独立于 `methods`。预览日志显示共用动作的接收位置和国际版后台更新策略。
+
+- **内测接口调整**。行内图标统一从 `bedrock-cui` 导入 `icon`，原 `InlineIcon.of(texture, size, gap)` 改为 `icon(texture, size, gap)`。根入口不再导出底层编译、布局求值、字形解析和运行时注入等实现。构建项目使用 `bedrock-cui/node` 的 `CuiApp`，编译单个网易画布使用 `bedrock-cui/netease` 的 `compileNeteaseScreen`。见[根入口清单](docs/guide/reference/api-core.md)和[示例索引](docs/guide/examples/choose.md)。
+
 - 两端共用 `defineUI`、`Tabs` 和 `local`。网易携带版可调整动作与进度条顺序，编译器仍检查槽号、参数和字段。修复按钮转换丢失禁用条件、预览读取开关时丢失数据槽的问题。
 - 新增 `ItemRenderer`、`ItemCell` 和行内 `icon()`，支持附加包物品、原生编号、动态贴图和数量。国际版可配置 `items` 或运行时解析物品名。
 - 网格支持跨格、间距和自动补行。`Row` 支持换行，`Flow` 可跳过空项并保留原槽号。新增按钮样式和数值进度条。

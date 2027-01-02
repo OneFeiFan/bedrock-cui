@@ -129,7 +129,7 @@ export async function dev(options: { root?: string, port?: number, game?: number
 
 /**
  * 与游戏联动（bedrock-cui dev --game）：游戏中 /connect localhost:端口 连接；保存界面或资源后自动构建，
- * 构建完成后向游戏发送 reload all（sapdon 在 Windows 上把构建结果复制到游戏的开发包目录）。
+ * 构建完成后向游戏发送 reload all（Sapdon 在 Windows 上把构建结果复制到游戏的开发包目录）。
  * 构建会写入 scripts/cui.generated.* 与 res/ 中生成的贴图：这些文件、以及构建期间的改动不触发下一次构建。
  */
 async function linkGame(root: string, port: number): Promise<void> {

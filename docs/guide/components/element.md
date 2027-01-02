@@ -30,32 +30,32 @@ panel.add(
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `name` | `setName()` | `string \| undefined` |  |
+| `name` | `setName(name: string)` | `string \| undefined` |  |
 | `props` | — | `Record<string, any>` |  |
 | `children` | 只读 | `Element[]` |  |
 | `parent` | — | `Element \| undefined` |  |
 | `size` | `setSize(size: SizeValue)`<br>`setSize(width: LengthLike, height: LengthLike)` | `Size \| undefined` | 尺寸 |
 | `offset` | `setOffset(offset: Vec2)`<br>`setOffset(x: LengthLike \| Expr, y: LengthLike \| Expr)` | `Vec2 \| undefined` | 偏移 |
-| `anchorFrom` | `setAnchorFrom()` | `Anchor \| undefined` | 父控件上的锚点 |
-| `anchorTo` | `setAnchorTo()` | `Anchor \| undefined` | 自身的锚点 |
-| `layer` | `setLayer()` | `number \| undefined` | 层级（相对父控件） |
-| `className` | `setClassName()` | `string \| undefined` | CSS 类名（只用于网页输出 bedrock-cui/dom；编译 JSON UI 时忽略） |
-| `visible` | `setVisible()` | `boolean \| Expr \| undefined` | 是否显示：布尔或表达式（表达式 → 绑定） |
-| `alpha` | `setAlpha()` | `number \| undefined` | 透明度 0–1 |
-| `padding` | `setPadding()` | `Insets \| undefined` | 内边距（安全区） |
+| `anchorFrom` | `setAnchorFrom(a: AnchorValue)` | `Anchor \| undefined` | 父控件上的锚点 |
+| `anchorTo` | `setAnchorTo(a: AnchorValue)` | `Anchor \| undefined` | 自身的锚点 |
+| `layer` | `setLayer(n: number)` | `number \| undefined` | 层级（相对父控件） |
+| `className` | `setClassName(name: string)` | `string \| undefined` | CSS 类名（只用于网页输出 bedrock-cui/dom；编译 JSON UI 时忽略） |
+| `visible` | `setVisible(v: boolean \| Expr)` | `boolean \| Expr \| undefined` | 是否显示：布尔或表达式（表达式 → 绑定） |
+| `alpha` | `setAlpha(a: number)` | `number \| undefined` | 透明度 0–1 |
+| `padding` | `setPadding(v: Insets \| number)` | `Insets \| undefined` | 内边距（安全区） |
 | `minSize` | `setMinSize(size: SizeValue)`<br>`setMinSize(width: LengthLike, height: LengthLike)` | `Size \| undefined` |  |
 | `maxSize` | `setMaxSize(size: SizeValue)`<br>`setMaxSize(width: LengthLike, height: LengthLike)` | `Size \| undefined` |  |
-| `grow` | `setGrow()` | `boolean` | 在 Row / Column 里沿主轴伸展 |
-| `anchor` | `setAnchor()` | `Anchor \| undefined` | 锚点（父控件上与自身上用同一个点；分开指定用 anchorFrom / anchorTo） |
-| `clip` | `setClip()` | `boolean` | 裁掉越出自身的子控件（clips_children） |
-| `enabled` | `setEnabled()` | `boolean \| Expr \| undefined` | 能否交互（按钮 / 开关）：布尔或表达式 |
-| `contain` | `setContain()` | `boolean` | 子孙不得越出本元素（含内边距）：静态检查 out-of-bounds |
-| `overflow` | `setOverflow()` | `boolean` | 允许越界（提示框、弹出物）：contain 检查跳过 |
-| `gridPos` | `setGridPos()` | `[number, number] \| undefined` | 在 grid 里的格位 [列, 行] |
-| `gridSpan` | `setGridSpan()` | `[number, number] \| undefined` | 在网格中占用的列数和行数 |
-| `alignSelf` | `setAlignSelf()` | `Align \| undefined` | 单独指定在 Row、Column 中的交叉轴对齐方式 |
-| `variables` | `setVariables()` | `Record<string, unknown> \| undefined` | JSON UI 变量（$name → 值） |
-| `anims` | `setAnims()` | `(string \| Anim)[] \| undefined` | 动画：Anim（编译时生成定义），或已有动画定义的引用（例如 '@my_ns.fade_in'） |
+| `grow` | `setGrow(on = true)` | `boolean` | 在 Row / Column 里沿主轴伸展 |
+| `anchor` | `setAnchor(a: AnchorValue)` | `Anchor \| undefined` | 锚点（父控件上与自身上用同一个点；分开指定用 anchorFrom / anchorTo） |
+| `clip` | `setClip(on = true)` | `boolean` | 裁掉越出自身的子控件（clips_children） |
+| `enabled` | `setEnabled(v: boolean \| Expr)` | `boolean \| Expr \| undefined` | 能否交互（按钮 / 开关）：布尔或表达式 |
+| `contain` | `setContain(on = true)` | `boolean` | 子孙不得越出本元素（含内边距）：静态检查 out-of-bounds |
+| `overflow` | `setOverflow(on = true)` | `boolean` | 允许越界（提示框、弹出物）：contain 检查跳过 |
+| `gridPos` | `setGridPos(col: number, row: number)` | `[number, number] \| undefined` | 在 grid 里的格位 [列, 行] |
+| `gridSpan` | `setGridSpan(columns: number, rows = 1)` | `[number, number] \| undefined` | 在网格中占用的列数和行数 |
+| `alignSelf` | `setAlignSelf(v: Align)` | `Align \| undefined` | 单独指定在 Row、Column 中的交叉轴对齐方式 |
+| `variables` | `setVariables(vars: Record<string, unknown>)` | `Record<string, unknown> \| undefined` | JSON UI 变量（$name → 值） |
+| `anims` | `setAnims(...anims: (Anim \| string)[])` | `(string \| Anim)[] \| undefined` | 动画：Anim（编译时生成定义），或已有动画定义的引用（例如 '@my_ns.fade_in'） |
 
 **方法**
 

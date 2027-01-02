@@ -1,6 +1,6 @@
 /**
- * bedrock-cui create <名字>：创建一个基于 sapdon 的项目——sapdon 的项目模板（与所用 sapdon 版本一致）＋ bedrock-cui 的配置、示例界面、入口文件与脚本。
- * sapdon 自己的 create 是交互式的；这里按它的做法复制模板、写 mod.info（含 BP / RP 的 UUID），再加上 bedrock-cui 的文件。
+ * bedrock-cui create <名字>：创建一个基于 Sapdon 的项目——Sapdon 的项目模板（与所用 Sapdon 版本一致）＋ bedrock-cui 的配置、示例界面、入口文件与脚本。
+ * Sapdon 自己的 create 是交互式的；这里按它的做法复制模板、写 mod.info（含 BP / RP 的 UUID），再加上 bedrock-cui 的文件。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,12 +11,12 @@ import { encodePng } from '../node/tools.js'
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-/** 找 sapdon：先在当前目录的项目里，再在 bedrock-cui 自己的依赖里 */
+/** 找 Sapdon：先在当前目录的项目里，再在 bedrock-cui 自己的依赖里 */
 export function resolveSapdon(from = process.cwd()): string {
     for (const base of [path.join(from, 'package.json'), path.join(pkgRoot, 'package.json')]) {
         try { return path.dirname(createRequire(base).resolve('sapdon/package.json')) } catch { /* 下一个 */ }
     }
-    throw new Error('找不到 sapdon：npm install sapdon')
+    throw new Error('找不到 Sapdon：npm install sapdon')
 }
 
 export function create(name: string, options: { description?: string, author?: string } = {}): string {

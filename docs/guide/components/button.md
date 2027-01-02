@@ -1,5 +1,7 @@
 # Button
 
+普通页面用 `onClick` 绑定 `actions`，国际版也可以绑定 `methods`。原生容器里可以用按钮切换本地内容。要读写真实库存，请使用 [Slot](slots.md)。
+
 点选和展开可以用 [本地动作](../interaction.md#本地开关)，例如 `button.onClick(open.toggle)`。点击时保留当前表单。
 
 `Button` 是按钮，外观由 `default`、`hover`、`pressed` 三个状态面板组成，另可加入始终显示的子控件。在界面文件中，`按钮.onClick(方法)` 绑定逻辑中的方法，点击时调用它（见[逻辑](../logic.md#按钮与方法)）；没有绑定方法的按钮只是界面内部的按钮，点击时不通知逻辑。关闭界面用 `Close`，跳转用 `Link`、`Back`、`Prev`、`Next`（见[页面](../pages.md)），它们的外观设置与 `Button` 相同。
@@ -70,11 +72,11 @@ const tray = defineUI({
 })
 ```
 
-在仓库根目录准备好预览贴图后，进入 `examples/form_slots/preview`，运行 `node ../../../bin/bedrock-cui.mjs dev`。先点钻石，再点空位。点选新位置的钻石并点回原格即可取回。重复点来源会取消，点空来源时有提示，最后一格只读。预览使用模拟数据。
+在仓库根目录准备好预览贴图后，运行 `npm run example -- form_slots`。先点钻石，再点空位。点选新位置的钻石并点回原格即可取回。重复点来源会取消，点空来源时有提示，最后一格只读。预览使用模拟数据。
 
 两端收到的都是 `tap(i)`，空槽保留原下标。服务端按玩家保存选中槽号，确认移动前检查来源、目标、权限和数量，客户端收到确认后才改变图标和数量。示例只演示整组移到空位。真实背包、拖拽、拆分和合堆请用[原生容器](../container.md)。
 
-国际版每次提交动作都会结束当前表单，脚本用 `patch` 合并结果，重开时显示。网易客户端通过 `bind_sender` 接入项目的发送函数，等待期间忽略后续点击。服务端拒绝时也要回传提示，客户端用 `apply_result` 更新原画布并解除等待。
+国际版每次提交动作都会结束当前表单，[示例脚本](../../../examples/form_slots/bedrock.mjs)将结果合入 `reactive` 对象，重开时显示。网易客户端通过 `bind_sender` 接入项目的发送函数，等待期间忽略后续点击。服务端拒绝时也要回传提示，客户端用 `apply_result` 更新原画布并解除等待。
 
 ## API
 
@@ -90,9 +92,9 @@ const tray = defineUI({
 | `default` | 只读 | `Panel` |  |
 | `hover` | 只读 | `Panel` |  |
 | `pressed` | 只读 | `Panel` |  |
-| `pressedName` | `setPressedName()` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
-| `template` | `setTemplate()` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
-| `focusPrecedence` | `setFocusPrecedence()` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
+| `pressedName` | `setPressedName(name: string)` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
+| `template` | `setTemplate(t: string)` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
+| `focusPrecedence` | `setFocusPrecedence(n: number)` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
 
 **方法**
 
@@ -122,9 +124,9 @@ const tray = defineUI({
 | `default` | 只读 | `Panel` |  |
 | `hover` | 只读 | `Panel` |  |
 | `pressed` | 只读 | `Panel` |  |
-| `pressedName` | `setPressedName()` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
-| `template` | `setTemplate()` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
-| `focusPrecedence` | `setFocusPrecedence()` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
+| `pressedName` | `setPressedName(name: string)` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
+| `template` | `setTemplate(t: string)` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
+| `focusPrecedence` | `setFocusPrecedence(n: number)` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
 
 **方法**
 

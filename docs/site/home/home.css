@@ -42,7 +42,7 @@ body.home {
 }
 .mc-btn:hover, .mc-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; color: #ffffa0 !important; }
 .h-chat { width: 100%; max-width: 400px; padding: 8px 12px; background: rgba(0,0,0,0.6); text-align: left; font-family: var(--px); font-size: 16px; color: #fff; }
-.h-multi { white-space: pre-line; max-width: none; }
+.h-multi { white-space: pre-line; overflow-wrap: anywhere; max-width: none; }
 .h-caret { color: #a0a0a0; animation: h-blink 1s steps(1) infinite; }
 @keyframes h-blink { 50% { opacity: 0; } }
 

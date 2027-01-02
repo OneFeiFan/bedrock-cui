@@ -1,6 +1,6 @@
 # bedrock-cui/dom
 
-网页输出：将组件树渲染为 HTML。
+将组件树渲染为静态 HTML，见[生成普通网页](../web-output.md)。
 
 本页由 `scripts/gen-api-reference.mjs` 生成并与源码核对。详细用法见指南中的相关章节。
 

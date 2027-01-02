@@ -1,9 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    Align, Anchor, Button, ButtonStyle, Color, Column, compileNamespace, finalize, findBox, Image, Insets, Justify, Label, layout, Length,
-    Panel, Row, Size, Texture, TextStyle, Toggle, Vec2,
-} from '../dist/index.js'
+    Align, Anchor, Button, ButtonStyle, Color, Column, Image, Insets, Justify, Label, Length, Panel, Row, Size,
+    Texture, TextStyle, Toggle, Vec2, Scroll,
+} from 'bedrock-cui'
+import { FormButton } from 'bedrock-cui/internal'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
+import { findBox, layout, SCROLLBAR } from '../dist/layout/engine.js'
 
 const R = (b) => [b.rect.x, b.rect.y, b.rect.w, b.rect.h].map((v) => Math.round(v * 100) / 100)
 const run = (root, viewport = [400, 300]) => layout(finalize(root), { viewport })
@@ -125,7 +129,6 @@ test('Row 里的伸展子控件受最大尺寸约束；setGrow 写在非弹性�
 })
 
 test('Row 里的 FormButton 保留像素尺寸（编译成正方形网格要边长）', async () => {
-    const { FormButton } = { ...(await import('../dist/index.js')), ...(await import('../dist/internal.js')) }
     const row = new Row().setName('footer').setSize(200, 15).setJustify(Justify.END).setGap(4)
     row.add(new FormButton(0, 'cancel|', 42, 15), new FormButton(1, 'recipe|', 56, 15))
     const { issues } = compileNamespace('t', { footer: row })
@@ -137,7 +140,6 @@ test('Row 里的 FormButton 保留像素尺寸（编译成正方形网格要边�
 })
 
 test('Scroll：编译成原版 scrolling_panel、内容提升为顶层元素；排版扣掉滚动条宽度、按滚动量上移（不超出范围）', async () => {
-    const { Scroll, SCROLLBAR } = await import('../dist/index.js')
     const sc = new Scroll().setName('list').setSize(100, 40).setAnchor(Anchor.TOP_LEFT).setGap(2)
     for (let i = 0; i < 5; i++) sc.add(new Panel().setName(`row${i}`).setHeight(18))
     const { json, issues } = compileNamespace('ns', { root: new Panel().add(sc) })
@@ -157,7 +159,6 @@ test('Scroll：编译成原版 scrolling_panel、内容提升为顶层元素；�
 })
 
 test('静态检查 flex-overflow：Column 的内容在小屏上放不下 → 警告；放进 Scroll 后不再警告', async () => {
-    const { Scroll } = await import('../dist/index.js')
     const make = (Container) => {
         const card = new Panel().setName('card').setSize(Length.pct(90), Length.pct(80)).setAnchor(Anchor.CENTER)
         const c = new Container().setName('box').setSize(Size.full())

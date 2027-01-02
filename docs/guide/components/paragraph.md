@@ -25,20 +25,20 @@ const card = new Panel().setSize(200, 50).add(
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `wrap` | `setWrap()` | `"soft" \| "hard"` | 折行模式：'soft'（缺省，交给游戏、跨平台）或 'hard'（CUI 按 PC 字宽排好每一行） |
-| `lines` | — | `string[]` | 折好的行（soft 模式：按当前字宽档案模拟游戏折行的结果） |
-| `text` | `setText()` | `string` | 原文（未折行） |
-| `width` | `setWidth()` | `number` | 折行宽度（像素） |
-| `fontScale` | `setFontScale()` | `number \| undefined` | 字号倍数 |
-| `kinsoku` | `setKinsoku()` | `boolean \| undefined` | 避头尾（缺省 true） |
-| `autoSpace` | `setAutoSpace()` | `boolean \| undefined` | 中英文自动留空（缺省 true；中文标点与英文之间也留——Minecraft 的全角标点画得很窄） |
-| `hang` | `setHang()` | `number \| undefined` | 给挂在行尾的标点留的像素（缺省 8） |
-| `unifont` | `setUnifont()` | `boolean \| undefined` | 字体（缺省按内容：含非 ASCII ⇒ Unifont） |
-| `color` | `setColor()` | `Color \| undefined` | 颜色 |
-| `shadow` | `setShadow()` | `boolean \| undefined` | 阴影 |
-| `align` | `setAlign()` | `TextAlign \| undefined` | 对齐 |
-| `localize` | `setLocalize()` | `boolean \| undefined` | 文字是语言键，按玩家语言显示 |
-| `lineSpacing` | `setLineSpacing()` | `number \| undefined` | 行距（line_padding） |
+| `wrap` | `setWrap(v: 'soft' \| 'hard')` | `"soft" \| "hard"` | 折行模式：'soft'（缺省，交给游戏、跨平台）或 'hard'（CUI 按 PC 字宽排好每一行） |
+| `lines` | 只读 | `string[]` | 折好的行（soft 模式：按当前字宽档案模拟游戏折行的结果） |
+| `text` | `setText(v: string)` | `string` | 原文（未折行） |
+| `width` | `setWidth(w: LengthLike)` | `number` | 折行宽度（像素） |
+| `fontScale` | `setFontScale(n: number)` | `number \| undefined` | 字号倍数 |
+| `kinsoku` | `setKinsoku(on: boolean)` | `boolean \| undefined` | 避头尾（缺省 true） |
+| `autoSpace` | `setAutoSpace(on: boolean)` | `boolean \| undefined` | 中英文自动留空（缺省 true；中文标点与英文之间也留——Minecraft 的全角标点画得很窄） |
+| `hang` | `setHang(px: number)` | `number \| undefined` | 给挂在行尾的标点留的像素（缺省 8） |
+| `unifont` | `setUnifont(on: boolean)` | `boolean \| undefined` | 字体（缺省按内容：含非 ASCII ⇒ Unifont） |
+| `color` | `setColor(c: Color)` | `Color \| undefined` | 颜色 |
+| `shadow` | `setShadow(on = true)` | `boolean \| undefined` | 阴影 |
+| `align` | `setAlign(a: TextAlign)` | `TextAlign \| undefined` | 对齐 |
+| `localize` | `setLocalize(on = true)` | `boolean \| undefined` | 文字是语言键，按玩家语言显示 |
+| `lineSpacing` | `setLineSpacing(n: number)` | `number \| undefined` | 行距（line_padding） |
 
 **方法**
 

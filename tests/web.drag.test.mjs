@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defineUI, local, Button, Color, Draggable, Image, ItemRenderer, Label, Panel, PropRef, Scroll, Texture, Toggle } from '../dist/index.js'
-import { CollectionItem } from '../dist/internal.js'
+import { defineUI, local, Button, Color, Draggable, Image, ItemRenderer, Label, Panel, Scroll, Texture, Toggle } from 'bedrock-cui'
+import { CollectionItem } from 'bedrock-cui/internal'
+import { PropRef } from '../dist/core/expr.js'
 import { findBox } from '../dist/layout/engine.js'
 import { mountPreview } from '../dist/web/index.js'
 

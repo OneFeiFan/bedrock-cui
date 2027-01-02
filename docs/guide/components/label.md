@@ -29,13 +29,13 @@ const card = new Panel().setSize(200, 70).add(
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `text` | `setText()` | `string \| Expr` | 文字（字符串或表达式） |
-| `color` | `setColor()` | `Color \| undefined` | 颜色 |
-| `shadow` | `setShadow()` | `boolean \| undefined` | 阴影 |
-| `fontScale` | `setFontScale()` | `number \| undefined` | 字号倍数（font_scale_factor） |
-| `align` | `setAlign()` | `TextAlign \| undefined` | 对齐 |
-| `localize` | `setLocalize()` | `boolean \| undefined` | 文字是语言键，按玩家语言显示 |
-| `lineSpacing` | `setLineSpacing()` | `number \| undefined` | 行距（line_padding） |
+| `text` | `setText(v: string \| Expr)` | `string \| Expr` | 文字（字符串或表达式） |
+| `color` | `setColor(c: Color)` | `Color \| undefined` | 颜色 |
+| `shadow` | `setShadow(on = true)` | `boolean \| undefined` | 阴影 |
+| `fontScale` | `setFontScale(n: number)` | `number \| undefined` | 字号倍数（font_scale_factor） |
+| `align` | `setAlign(a: TextAlign)` | `TextAlign \| undefined` | 对齐 |
+| `localize` | `setLocalize(on = true)` | `boolean \| undefined` | 文字是语言键，按玩家语言显示 |
+| `lineSpacing` | `setLineSpacing(n: number)` | `number \| undefined` | 行距（line_padding） |
 
 **方法**
 

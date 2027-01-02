@@ -1,7 +1,7 @@
 import { Button, Element } from '../core/element.js'
 import { DataRef, type Expr } from '../core/expr.js'
 import { Close } from '../core/pageElements.js'
-import { Item, Screen, _propDefault, expandNavigation, pageArguments } from '../core/screen.js'
+import { Item, Screen, expandNavigation, pageFields } from '../core/screen.js'
 import { pageBuilder } from '../core/local.js'
 import { progressPermille } from '../core/progress.js'
 import { checkName, ViewBindings } from './bindings.js'
@@ -39,45 +39,42 @@ class BoundValue extends DataRef {
 }
 
 export function sharedPage(screen: Screen, bindings: ViewBindings): Element {
-    const {props = {}, actions = [], methods = {}, page, ...rest} = screen.options
-    if (rest.state || rest.computed || rest.onOpen || rest.onUpdate || rest.onClose ||
-        Object.keys(methods).some(name => !actions.includes(name))) {
-        throw new Error('跨端页面请用 props 提供数据、actions 接收点击。JS 状态、方法与生命周期不能在网易客户端执行')
+    const { page, state, computed, methods, onOpen, onUpdate, onClose } = screen.options
+    const computedName = Object.keys(computed ?? {})[0], methodName = Object.keys(methods ?? {})[0]
+    const unsupported = state ? 'state' : computedName ? 'computed.' + computedName : methodName ? 'methods.' + methodName
+        : onOpen ? 'onOpen' : onUpdate ? 'onUpdate' : onClose ? 'onClose' : undefined
+    if (unsupported) {
+        throw new Error(`${screen.id}：网易画布不能执行 JS 的 ${unsupported}。请在项目脚本中计算数据，通过 props 传入，点击使用 actions`)
     }
+    const { declarations, argumentsFor, isHandler } = pageFields(screen)
     const values: Record<string, unknown> = Object.create(null)
-    for (const name of actions) {
+    for (const [name, { spec, def: fallback, length }] of declarations) {
         checkName(name)
-        values[name] = {__method:name}
-    }
-    for (const [name, spec] of Object.entries(props)) {
-        checkName(name)
-        if (name in values) throw new Error('动作与属性重名 ' + name)
         if (![String, Boolean, Number, Item, Array].some(t => spec.type === t)) {
-            throw new Error('不支持的跨端属性 ' + name)
+            throw new Error(`${screen.id}：网易画布不支持 props.${name} 的 ${spec.type.name} 类型，请传入可显示的数值`)
         }
-        const fallback = _propDefault(screen.id, name, spec)
         bindings.declare(name, spec, fallback)
         const part = spec.type === Boolean ? 'present' : spec.type === Item || spec.of === Item ? 'caption' : 'text'
         const channel = (index?: number) => new BoundValue(bindings, name, index,
             index === undefined ? fallback : (fallback as unknown[])[index], spec.type === Number,
             part, spec.max)
         if (spec.type === Array) {
-            const list = Array.from({length: spec.max!}, (_, i) => channel(i))
+            const list = Array.from({length}, (_, i) => channel(i))
             const identity = {}
             for (const item of list) item._list = identity
             values[name] = list
         } else values[name] = channel()
     }
     const renderPage = pageBuilder()
-    const data = pageArguments(screen.id, [...Object.keys(props), ...actions], key => values[key])
+    const data = argumentsFor(key => values[key])
     const root = renderPage(page, data)
-    if (!(root instanceof Element)) throw new Error('page 必须返回控件')
+    if (!(root instanceof Element)) throw new Error(screen.id + '：网易画布的 page 必须返回控件')
     expandNavigation(screen.id, root, data, renderPage)
     function connect(el: Element, path: string) {
         if (el instanceof Close) el.setPressedName(bindings.action('close'))
         else if (el instanceof Button && el.binding) {
             const {method,args} = el.binding
-            if (!actions.includes(method)) throw new Error('未声明跨端动作 ' + method)
+            if (!isHandler(method)) throw new Error(`${screen.id}：网易画布 ${path} 未声明动作 ${method}，请检查 actions`)
             el.setPressedName(bindings.event(method, args, path))
         }
         el.children.forEach((child, i) => connect(child, path + '/' + (child.name ?? child.type + i)))

@@ -1,3 +1,4 @@
+// 两端普通页面。经典和携带版共用字段、动作和四个槽号。
 import { Grid, Item, ItemCell, Page, ProgressBar, defineConfig, defineUI } from 'bedrock-cui'
 import { backdrop, text } from '../vanilla.mjs'
 
@@ -33,4 +34,9 @@ export const materials = defineUI({
     pocket: layout(34),
 })
 
-export default defineConfig({ namespace: 'demo', textures: ['../cui_toggle_test/vanilla'], screens: [materials], netease: { scriptDir: 'demo/client' } })
+export default defineConfig({
+    namespace: 'demo',
+    screens: [materials],
+    netease: { scriptDir: 'demo/client' },
+    textures: ['../cui_toggle_test/vanilla'],
+})

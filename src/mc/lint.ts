@@ -281,13 +281,13 @@ export function lint(roots: RNode[], options: LintOptions = {}): LintIssue[] {
         if (n.props.grow) push('grow-outside-flex', 'warning', n, 'setGrow() 只在 Row / Column 的直接子元素上起作用；这里的父元素不是弹性容器')
         // 行内图标的记号字符只能用在 Text 里（Text 编译时换成图片控件）；写进普通文字控件，游戏会画成方框
         if (n.type === 'label' && typeof n.props.text === 'string' && InlineIcon.within(n.props.text)) {
-            push('inline-icon-in-label', 'error', n, '行内图标（InlineIcon）只能用在 Text 里（编译时换成图片控件）；普通 Label 会把它画成方框。运行期文字请用 emoji 字形图标 + setLineSpacing(6)')
+            push('inline-icon-in-label', 'error', n, 'Label 无法显示 icon() 的行内图标。请用 Text 排版图文，需要运行时重排时查看 RichText')
         }
         // 大字形图标（16 高）在多行文字里：以文字行为中心上下各多 4，行距 10 → 压到上下行（真机 1.17.0）
         if (n.type === 'label' && typeof n.props.text === 'string' && [...n.props.text].some((ch) => GlyphSheet.lookup(ch))) {
             const w = typeof n.props.size?.[0] === 'number' ? n.props.size[0] : Infinity
             const lines = measureText(n.props.text, n.props.fontScale ?? 1, w).lines.length
-            if (lines > 1 && (n.props.lineSpacing ?? 0) < 6) push('glyph-line-overlap', 'warning', n, '字形图标（16 高、以文字行为中心）放在多行文字里会压到上下行：setLineSpacing(6) 让开；构建时确定的文字请用 Text + InlineIcon')
+            if (lines > 1 && (n.props.lineSpacing ?? 0) < 6) push('glyph-line-overlap', 'warning', n, '字形图标（16 高、以文字行为中心）放在多行文字里会压到上下行：setLineSpacing(6) 让开；构建时确定的文字请用 Text 和 icon()')
         }
         // §k 乱码：含汉字（整段用 Unifont 画）时真机只显示成一串点（1.5.3）
         if (n.type === 'label' && typeof n.props.text === 'string' && /§k/i.test(n.props.text) && usesUnifont(n.props.text)) {

@@ -34,7 +34,7 @@ export default defineUI({
                 .setAnims(Anim.clip(0, 1, 5)),
         )
 
-        // E 进度箭头与 F 燃烧的火焰：照 sapdon 指导书的做法（原版贴图，裁剪比例循环）
+        // E 进度箭头与 F 燃烧的火焰：照 Sapdon 指导书的做法（原版贴图，裁剪比例循环）
         const arrow = new Panel().setRect(200, 100, 22, 15).add(
             new Image('textures/ui/arrow_inactive').setSize(22, 15),
             new Image('textures/ui/arrow_active').setSize(22, 15).setClipRatio('left', 1).setLayer(2).setAnims(Anim.clip(1, 0, 3).loop()),

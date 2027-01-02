@@ -1,8 +1,11 @@
 // 排版引擎：按 JSON UI 规则（锚点、尺寸单位、stack、grid、clip、layer、keep_ratio、文字、按钮态、集合项）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Panel, Size, Stack, Grid, Image, Label, finalize, layout, findBox, textWidth } from '../dist/index.js'
-import { FormGate, FormButton, buttonPayload } from '../dist/internal.js'
+import { Panel, Size, Stack, Grid, Image, Label, textWidth, Toggle, toggleState, Anchor } from 'bedrock-cui'
+import { FormGate, FormButton, buttonPayload } from 'bedrock-cui/internal'
+import { finalize } from '../dist/core/element.js'
+import { layout, findBox } from '../dist/layout/engine.js'
+import { compileNamespace, escapeText } from '../dist/mc/compile.js'
 
 const run = (root, env = {}) => layout(finalize(root), { viewport: [200, 100], ...env })
 const R = (b) => [b.rect.x, b.rect.y, b.rect.w, b.rect.h].map((v) => Math.round(v * 100) / 100)
@@ -107,7 +110,6 @@ test('动态数据：FormGate 按正文显示；按钮悬停态；FormButton 按
 })
 
 test('对象树：一个元素只能有一个父元素（加两处报错）；clone() 深拷贝含状态面板与实例字段', async () => {
-    const { Toggle, Panel, Label, FormButton } = { ...(await import('../dist/index.js')), ...(await import('../dist/internal.js')) }
     const tip = new Label('提示')
     const t = new Toggle('g', 0).set({ name: 't' })
     t.uncheckedHover.add(tip)
@@ -148,7 +150,6 @@ test('cui/node：从资源包目录读贴图信息（PNG 宽高 + 同名 .json �
 })
 
 test('内边距（安全区）与越界检查：padding 编译成内层面板；contain 里越出安全区的子孙报 out-of-bounds；overflow 的跳过', async () => {
-    const { compileNamespace } = await import('../dist/index.js')
     const side = new Panel().set({ name: 'side', size: [116, 160], anchor: 'top_left', padding: [3, 0, 3, 0], contain: true })
     side.add(new Image('r').set({ name: 'ruler', size: [121, 5], anchor: 'top_left' }))
     side.add(new Panel().set({ name: 'ok', size: ['100%', 10], anchor: 'top_left', offset: [0, 20] }))
@@ -162,7 +163,6 @@ test('内边距（安全区）与越界检查：padding 编译成内层面板；
 })
 
 test('静态文字转义（真机 1.4.0 / 1.5.0）：# 与 $ 开头补 §r；% 写成 %%；语言键不转义；文字缺省 layer 1', async () => {
-    const { compileNamespace, escapeText } = await import('../dist/index.js')
     assert.equal(escapeText('#$%&'), '§r#$%%&')
     assert.equal(escapeText('$abc'), '§r$abc', '$ 开头会被当成变量（日志报 Expected variable not found）')
     assert.equal(escapeText('100%'), '100%%')
@@ -176,7 +176,6 @@ test('静态文字转义（真机 1.4.0 / 1.5.0）：# 与 $ 开头补 §r；% �
 })
 
 test('静态检查 text-overlap：同一容器里两个文字控件重叠（line_padding 让文字变高压住下面的说明——真机 1.20.0）；带动态显示条件的「二选一」不报', async () => {
-    const { compileNamespace, toggleState } = await import('../dist/index.js')
     const side = new Panel().set({ name: 'side', size: [110, 140], anchor: 'top_left' })
     side.add(new Label('一\n二\n三').set({ name: 'runtime', anchor: 'top_left', offset: [0, 62] }).setLineSpacing(6))   // 高 48 → 到 110
     side.add(new Label('说明').set({ name: 'note', anchor: 'top_left', offset: [0, 106] }))
@@ -187,7 +186,6 @@ test('静态检查 text-overlap：同一容器里两个文字控件重叠（line
 })
 
 test('静态检查 text-covered：同层按材质分批、先出现的批先画（真机 1.3.0 / 1.4.0 / 1.22.0）；图片层级更高也盖住；另一个条件分支里的控件不算', async () => {
-    const { compileNamespace, toggleState, Image, Anchor } = await import('../dist/index.js')
     const X = 'textures/ui/x', Y = 'textures/ui/y'
     const rule = (...items) => compileNamespace('t', { root: new Panel().setSize(200, 200).add(...items) }).issues
         .filter((i) => i.rule === 'text-covered').map((i) => `${i.path.split('/').pop()}←${i.message.match(/图片 (\S+)/)[1]}`)
@@ -215,7 +213,6 @@ test('静态检查 text-covered：同层按材质分批、先出现的批先画�
 })
 
 test('静态检查 nineslice-too-small：九宫格图片比自己的边框还小（真机 1.23.0：1×1 的紫色九宫格画法与预览不同）', async () => {
-    const { compileNamespace, Image } = await import('../dist/index.js')
     const tex = (p) => (p === 'textures/ui/purple' ? { size: [16, 16], baseSize: [16, 16], nineslice: 4 } : undefined)
     const root = new Panel().setSize(200, 200).add(
         new Image('textures/ui/purple').setName('tiny').setSize(1, 1),
@@ -235,7 +232,6 @@ test('图集截取按一帧的比例居中，保留非零偏移', () => {
 })
 
 test('遮挡只检查同一顶层定义中裁剪后仍重合的文字和图片', async () => {
-    const { compileNamespace, Image } = await import('../dist/index.js')
     const label = () => new Label('标题').setRect(60,10,40,10)
     const image = () => new Image('textures/ui/x').setKeepRatio(false).setRect(0,0,130,20).setLayer(5)
     const clipped = width => new Panel().setRect(0,0,width,20).setClip().add(image())

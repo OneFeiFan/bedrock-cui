@@ -28,14 +28,14 @@ const card = new Panel().setSize(200, 70).add(
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `texture` | `setTexture()` | `Expr \| Texture` | 贴图（Texture、路径或表达式） |
-| `keepRatio` | `setKeepRatio()` | `boolean \| undefined` | 保持宽高比（JSON UI 缺省 true；拉伸纯色贴图要关掉） |
-| `nineslice` | `setNineslice()` | `number \| [number, number, number, number] \| undefined` | 九宫格边宽（贴图 .json 的 nineslice_size；通常跟着贴图走：Texture.withNineslice） |
-| `baseSize` | `setBaseSize()` | `[number, number] \| undefined` | 九宫格的基准尺寸（贴图 .json 的 base_size；通常跟着贴图走：Texture.withBaseSize） |
-| `uv` | `setUv()` | `[number, number] \| undefined` | 贴图上取样区域的左上角（像素） |
-| `uvSize` | `setUvSize()` | `[number, number] \| undefined` | 贴图上取样区域的大小（像素） |
-| `color` | `setColor()` | `Color \| undefined` | 染色 |
-| `clipDirection` | `setClipDirection()` | `"left" \| "right" \| "up" \| "down" \| "center" \| undefined` | 按比例裁剪的方向（进度条） |
+| `texture` | `setTexture(v: Texture \| string \| Expr)` | `Expr \| Texture` | 贴图（Texture、路径或表达式） |
+| `keepRatio` | `setKeepRatio(on: boolean)` | `boolean \| undefined` | 保持宽高比（JSON UI 缺省 true；拉伸纯色贴图要关掉） |
+| `nineslice` | `setNineslice(v: number \| [number, number, number, number])` | `number \| [number, number, number, number] \| undefined` | 九宫格边宽（贴图 .json 的 nineslice_size；通常跟着贴图走：Texture.withNineslice） |
+| `baseSize` | `setBaseSize(w: number, h: number)` | `[number, number] \| undefined` | 九宫格的基准尺寸（贴图 .json 的 base_size；通常跟着贴图走：Texture.withBaseSize） |
+| `uv` | `setUv(u: number, v: number)` | `[number, number] \| undefined` | 贴图上取样区域的左上角（像素） |
+| `uvSize` | `setUvSize(w: number, h: number)` | `[number, number] \| undefined` | 贴图上取样区域的大小（像素） |
+| `color` | `setColor(c: Color)` | `Color \| undefined` | 染色 |
+| `clipDirection` | `setClipDirection(d: 'left' \| 'right' \| 'up' \| 'down' \| 'center')` | `"left" \| "right" \| "up" \| "down" \| "center" \| undefined` | 按比例裁剪的方向（进度条） |
 | `clipRatio` | `setClipRatio(ratio: number \| Expr)`<br>`setClipRatio(direction: 'left' \| 'right' \| 'up' \| 'down' \| 'center', ratio: number \| Expr)` | `number \| Expr \| undefined` | 按比例裁剪的比例（数字或表达式） |
 
 **方法**

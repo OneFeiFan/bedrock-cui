@@ -1,12 +1,12 @@
-# Text 与 InlineIcon
+# Text 与 icon()
 
-在 `Text` 的模板字符串中用 `icon()` 插入方块、物品或贴图。已有的 `InlineIcon.of()` 仍可用于贴图。用法见[文字中的图标](../text.md#文字中的图标)和[附加包物品](item-renderer.md#显示附加包里的物品)。
+在 `Text` 的模板字符串中用 `icon()` 插入方块、物品或贴图。用法见[文字中的图标](../text.md#文字中的图标)和[附加包物品](item-renderer.md#显示附加包里的物品)。
 
 ```js preview=card 180x70
-import { Anchor, Color, Image, InlineIcon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
+import { Anchor, Color, Image, icon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
 
-const DIAMOND = InlineIcon.of('textures/items/diamond')
-const SWORD = InlineIcon.of('textures/items/diamond_sword', 16)    // 16 像素：所在行自动加高
+const DIAMOND = icon('textures/items/diamond')
+const SWORD = icon('textures/items/diamond_sword', 16)    // 16 像素：所在行自动加高
 
 const card = new Panel().setSize(150, 50).add(
     new Image('textures/ui/dialog_background_opaque').setSize(Size.full()),
@@ -45,7 +45,7 @@ export function showResult(player, count) {
 
 国际版分别传递内容、横坐标和纵坐标，额外使用 `3 × (lines + 2 × icons)` 个表单按钮。同一字段用相同参数排版时共用这些按钮。纵坐标排在动作之后。升级时请一起重新生成资源包界面和行为包清单。固定句式优先用 `Text`。现有字形页仍可配合 [Label](../glyph-icons.md) 使用。网易独立画布用 `Text` 搭配 `icon(属性)`。
 
-在源码仓库的 `examples/live_recipe` 目录运行 `node ../../bin/bedrock-cui.mjs dev`，点击材料可以看到一段说明换成带图标的库存和配方。
+在仓库根目录运行 `npm run example -- live_recipe`，点击材料可以看到一段说明换成带图标的库存和配方。
 
 <!-- api: RichText -->
 **创建**
@@ -69,33 +69,12 @@ export function showResult(player, count) {
 | `content` | 只读 | `string` |  |
 | `width` | 只读 | `number \| undefined` |  |
 | `style` | 只读 | `TextStyle \| undefined` |  |
-| `lineGap` | `setLineGap()` | `number` | 行间额外的间距 |
+| `lineGap` | `setLineGap(n: number)` | `number` | 行间额外的间距 |
 | `lines` | 只读 | `TextPiece[][]` | 排好的行（每行一串段） |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->
 
-<!-- api: InlineIcon -->
-**创建**
+## icon(来源, 尺寸, 间距)
 
-见下方的静态方法。
-
-**属性**
-
-| 属性 | 设置方法 | 类型 | 说明 |
-|---|---|---|---|
-| `marker` | 只读 | `string` | 写进文字里的记号字符 |
-| `texture` | — | `Texture \| undefined` | 贴图图标的原始材质 |
-| `advance` | — | `number` | 占的宽度（界面像素）= 边长 + 间距 |
-
-**方法**
-
-| 方法 | 说明 |
-|---|---|
-| `InlineIcon.of(texture: Texture \| string, size: InlineIconSize = 8, gap = 1)` | 将贴图放到文字里 |
-| `toString()` |  |
-| `InlineIcon.lookup(ch: string)` | 某个字符是不是行内图标的记号 |
-| `InlineIcon.within(text: string)` | 文字里有没有行内图标 |
-
-另有所有控件共有的属性与方法，见 [Element](element.md)。
-<!-- /api -->
+把返回值插入 `Text` 的模板字符串。来源可以是贴图路径、`Texture`、物品标识符、完整的数字 `idAux`、物品属性或原生容器中的 `slot(i).item`。尺寸可选 8 或 16，默认 8。图标后留出的间距默认 1 像素。

@@ -1,3 +1,4 @@
+// 两端普通页面。只提交槽号，脚本确认后再更新演示数据。
 import { Color, Grid, Image, Item, ItemCell, Page, Texture, defineConfig, defineUI } from 'bedrock-cui'
 import { backdrop, closeButton, text } from '../vanilla.mjs'
 
@@ -38,6 +39,8 @@ export const createTray = () => defineUI({
 export const tray = createTray()
 
 export default defineConfig({
-    namespace: 'tray', screens: [tray], textures: ['../cui_toggle_test/vanilla'],
+    namespace: 'tray',
+    screens: [tray],
     netease: { scriptDir: 'demo/client' },
+    textures: ['../cui_toggle_test/vanilla'],
 })

@@ -4,12 +4,16 @@
 
 ## 数据来源
 
-表达式从两种数据开始：
+常用的数据来源如下。
 
 | 来源 | 写法 | 介绍 |
 |---|---|---|
-| 界面的数据 | 页面函数参数中的名字（props、state、computed） | [数据（props）](props.md) |
+| 界面的数据 | 页面函数参数中的名字（共用页面用 props，国际版表单也可用 state、computed） | [数据（props）](props.md) |
 | 开关的状态 | `toggleState(开关名)` | 下文「开关的状态」 |
+| 客户端临时选择 | `local(false).value` | [本地交互](interaction.md#本地开关) |
+| 原生容器读数 | `slot(i).selected` 等 | [读取真实槽位](container.md#读取真实槽位) |
+
+已有 JSON UI 数据源时，可用 `ref(绑定名)` 引用。例如原生界面代理提供了 `#cui_link_progress`，才能用 `ref('#cui_link_progress')` 读取它。调用 `ref` 本身不会建立服务端通信。
 
 页面函数参数中的数据本身就是一个表达式：用在 `Label` 上取它的文字，用在 `Image` 上取它的图标，用在 `setVisible()` 上表示「有值」。在它上面调用运算方法，得到新的表达式。
 

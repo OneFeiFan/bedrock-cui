@@ -1,6 +1,6 @@
 # Page
 
-`Page` 是一页内容。界面文件中，根页面函数与子页面函数都返回一个 `Page`（见[界面文件](../screens.md#页面函数)）。它与 [`Panel`](panel.md) 一样是没有外观的容器；放在 [`Router`](router.md) 或 [`Tabs`](tabs.md) 中时，缺省铺满页面组的区域。
+`Page` 表示普通页面的一页内容。原生容器的工作区用 [ContainerPage](slots.md)。界面文件中，根页面函数与子页面函数都返回一个 `Page`（见[界面文件](../screens.md#页面函数)）。它与 [`Panel`](panel.md) 一样是没有外观的容器；放在 [`Router`](router.md) 或 [`Tabs`](tabs.md) 中时，缺省铺满页面组的区域。
 
 ```js preview=card 240x110
 import { Anchor, Color, Image, Label, Page, Size, defineUI } from 'bedrock-cui'

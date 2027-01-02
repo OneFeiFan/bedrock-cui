@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Item, ItemRenderer, Label, Page, Panel, RichText, batch, computed, defineUI, effect, finalize, icon, local, signal, walk } from 'bedrock-cui'
+import { Button, Item, ItemRenderer, Label, Page, Panel, RichText, batch, computed, defineUI, icon, local, reactive, signal } from 'bedrock-cui'
+import { effect } from '../dist/core/reactivity.js'
+import { finalize } from '../dist/core/element.js'
+import { walk } from '../dist/core/node.js'
+import { drawOrder, layout } from '../dist/layout/engine.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 import { ScreenRuntime } from 'bedrock-cui/runtime/core'
 import { runScreenInBrowser } from 'bedrock-cui/web'
 import cfg, { catalog } from '../examples/local_catalog/cui.config.mjs'
-import { drawOrder, layout } from 'bedrock-cui'
 import { notice } from '../examples/notice_board/cui.config.mjs'
 import progressLab from '../examples/cui_toggle_test/ui/progress-lab.screen.mjs'
 
@@ -197,7 +200,7 @@ test('原生表单优先保留本地状态，下一次确认带入最新值，�
     for (const updates of [undefined, 'auto']) {
         const note = signal('before'), forms=[], chosen=[]
         let closes = 0
-        const screen = defineUI({...catalog.options, methods:undefined, updates})
+        const screen = defineUI({...catalog.options, updates})
         screen.on('choose', (_,i)=>chosen.push(i))
         const m=CuiApp.fromConfig({...cfg,screens:[screen]},'examples/local_catalog').compile().screens[screen.id]
         const rt=new ScreenRuntime({
@@ -259,4 +262,44 @@ test('两端编译均会指出与内置成员冲突的页面名和字段', () =>
         assert.throws(() => screen.build(), error)
         assert.throws(() => compileNeteaseScreen(screen), error)
     }
+})
+
+test('reactive 跟踪读过的字段、键和数组下标，替换对象后解除旧订阅', () => {
+    const timer = new Date()
+    const data = reactive({ rows: [{ n: 1 }], timer, get total() { return this.rows.reduce((n, row) => n + row.n, 0) } })
+    assert.equal(data.timer, timer)
+    assert.equal(reactive(data), data)
+    assert.throws(() => reactive(timer), /普通对象/)
+    const old = data.rows[0], seen = []
+    const watch = effect(() => seen.push([data.total, Object.keys(data.rows).length, data.rows[1]?.n]))
+    data.unused = 10
+    data.rows[0] = old
+    batch(() => { old.n = 2; data.rows.push({ n: 3 }) })
+    data.rows.length = 1
+    data.rows = []
+    old.n = 99
+    assert.deepEqual(seen, [[1,1,undefined], [5,2,3], [2,1,undefined], [0,0,undefined]])
+    watch.stop()
+})
+
+test('响应式字段在预览中只更新受影响的按钮，删除后恢复默认值', async t => {
+    const data = reactive({ other: '' }), buttons = signal([]), patches = []
+    const screen = defineUI({
+        id: 'cui_ui:live',
+        props: { note: { type: String, default: '空' } },
+        page: ({ note }) => new Page().add(new Label(note).setSize(60, 12)),
+    })
+    const runner = runScreenInBrowser(screen, { manifest:screen.build().manifest, props:data,
+        title:signal(''), formButtons:buttons, formButtonIcons:signal([]), log(){}, onPatch:xs=>patches.push(xs) })
+    t.after(() => runner.stop())
+    data.other = '未读'
+    await tick()
+    assert.equal(patches.length, 0)
+    data.note = '已填'
+    await tick()
+    assert.ok(buttons.value.some(b => b.endsWith('|已填')))
+    delete data.note
+    await tick()
+    assert.ok(buttons.value.some(b => b.endsWith('|空')))
+    assert.deepEqual(patches.map(xs => xs.length), [1, 1])
 })

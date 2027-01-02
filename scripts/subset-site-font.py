@@ -39,10 +39,13 @@ def main():
         urllib.request.urlretrieve(URL, src)
     chars = ''.join(sorted(c for c in site_chars() if c.strip() or c == ' '))
     opts = subset.Options(); opts.flavor = 'woff2'; opts.layout_features = ['*']
-    font = subset.load_font(src, opts)
-    sub = subset.Subsetter(opts); sub.populate(text=chars); sub.subset(font)
     out = os.path.join(SITE, 'fonts', 'unifont-site.woff2')
-    subset.save_font(font, out, opts)
+    # Windows 上需先释放源字体的文件句柄，才能移除下载的临时文件。
+    with subset.load_font(src, opts) as font:
+        sub = subset.Subsetter(opts)
+        sub.populate(text=chars)
+        sub.subset(font)
+        subset.save_font(font, out, opts)
     open(os.path.join(SITE, 'fonts', 'unifont-site.chars'), 'w', encoding='utf-8').write(chars)
     if os.path.basename(src) == 'unifont.otf' and os.path.dirname(src) == os.path.join(SITE, 'fonts'): os.remove(src)
     print(f'{len(chars)} 个字 → {out}（{os.path.getsize(out)} 字节）')

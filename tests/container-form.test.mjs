@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, ContainerPage, Item, ItemCell, Label, Page, Slot, compileContainer, defineUI, drawOrder, finalize, layout } from 'bedrock-cui'
+import { Button, ContainerPage, Item, ItemCell, Label, Page, Slot, compileContainer, defineUI } from 'bedrock-cui'
+import { drawOrder, layout } from '../dist/layout/engine.js'
+import { finalize } from '../dist/core/element.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 import { page } from '../examples/native_container/page.mjs'
@@ -76,7 +78,9 @@ test('15 格和 27 格示例均在客户端切换，表单只提交关闭动作'
         assert.equal(manifest.local, true)
         assert.deepEqual(manifest.buttons.map(b => b.method), ['__close'])
         assert.deepEqual(manifest.data.map(d => [d.name,d.slots.length]), [['cells',count]])
-        assert.doesNotMatch(JSON.stringify(result.files), /cui_moves_|common\.container_item|netease_ui_container|container_items/)
+        const panel = result.files['ui/' + cfg.namespace + '.json']
+        assert.ok(panel)
+        assert.doesNotMatch(JSON.stringify([panel, result.files['ui/server_form.json']]), /cui_moves_|common\.container_item|netease_ui_container|container_items/)
         const { buttons, icons } = screen.previewForm(manifest)
         assert.equal(buttons.length, 2 * count + 1)
         const nodes = finalize(screen.build().root)

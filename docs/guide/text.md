@@ -1,6 +1,6 @@
 # 文字
 
-界面中的文字由三种控件显示：`Label` 显示一段文字，`Paragraph` 显示较长的段落，`Text` 显示夹有图标的文字。本节介绍它们的用法、游戏折行文字的规则，以及格式码与运行期文字。
+短文字用 `Label`，长段落用 `Paragraph`。插入物品图标用 `Text` 和 `icon()`。要在两段图文间切换，或在国际版表单中随脚本传入整段文字重新排版，见 [RichText](components/text.md#运行时图文)。
 
 ## Label
 
@@ -83,15 +83,15 @@ import { Text, icon } from 'bedrock-cui'
 const recipe = new Text(`在 ${icon('minecraft:crafting_table', 16)} 合成，需要 ${icon('textures/items/diamond')} × 2`, 150)
 ```
 
-`icon(来源, 尺寸, 间距)` 接受物品标识符、完整的数字 `idAux`、贴图路径、`Texture` 或页面属性。尺寸默认 8，图标后的间距默认 1 像素。附加包物品可直接写 `icon('demo:core', 16)`，与 [ItemRenderer 共用外观设置](components/item-renderer.md#显示附加包里的物品)。
+`icon(来源, 尺寸, 间距)` 接受物品标识符、完整的数字 `idAux`、贴图路径、[Texture](images.md#image) 或页面属性。尺寸默认 8，图标后的间距默认 1 像素。附加包物品可直接写 `icon('demo:core', 16)`，与 [ItemRenderer 共用外观设置](components/item-renderer.md#显示附加包里的物品)。
 
-已有的 `InlineIcon.of(贴图路径)` 写法仍然可用。`new Text(文字, 折行宽度, 样式)` 的第二个参数是折行宽度，第三个参数是文字样式（`TextStyle`）。
+`new Text(文字, 折行宽度, 样式)` 的第二个参数是折行宽度，第三个参数是文字样式（`TextStyle`）。
 
 ```js preview=card 160x70
-import { Anchor, Color, Image, InlineIcon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
+import { Anchor, Color, Image, icon, Panel, Size, Text, TextStyle } from 'bedrock-cui'
 
-const DIAMOND = InlineIcon.of('textures/items/diamond')
-const STICK = InlineIcon.of('textures/items/stick')
+const DIAMOND = icon('textures/items/diamond')
+const STICK = icon('textures/items/stick')
 const BODY = TextStyle.of(Color.hex('#3c2814'))
 
 const card = new Panel().setSize(130, 50).add(
@@ -101,15 +101,15 @@ const card = new Panel().setSize(130, 50).add(
 )
 ```
 
-`InlineIcon.of(贴图路径, 尺寸)` 的第二个参数是图标的尺寸：
+`icon(贴图路径, 尺寸)` 的第二个参数是图标的尺寸：
 
 - `8`（默认）：与文字同高；
 - `16`：所在的行自动加高到 16 像素，文字与图标垂直居中。
 
 ```js
-import { Color, InlineIcon, Text, TextStyle } from 'bedrock-cui'
+import { Color, icon, Text, TextStyle } from 'bedrock-cui'
 
-const SWORD = InlineIcon.of('textures/items/diamond_sword', 16)
+const SWORD = icon('textures/items/diamond_sword', 16)
 new Text(`${SWORD} §l钻石剑§r`, 110, TextStyle.of(Color.hex('#3c2814')))
 ```
 
@@ -118,9 +118,9 @@ new Text(`${SWORD} §l钻石剑§r`, 110, TextStyle.of(Color.hex('#3c2814')))
 `文字组件.setLineGap(像素)` 在 `Text` 的行与行之间增加间距：
 
 ```js
-import { InlineIcon, Text } from 'bedrock-cui'
+import { icon, Text } from 'bedrock-cui'
 
-const DIAMOND = InlineIcon.of('textures/items/diamond')
+const DIAMOND = icon('textures/items/diamond')
 new Text(`第一行 ${DIAMOND} 第二行很长很长会折行`, 60).setLineGap(4)
 ```
 
@@ -129,7 +129,7 @@ new Text(`第一行 ${DIAMOND} 第二行很长很长会折行`, 60).setLineGap(4
 如果整段文字和图标的位置都由行为包脚本在运行时决定，国际版可使用 [RichText](components/text.md#运行时图文)。已打包字形页的项目也可以使用 [Label 和字形图标](glyph-icons.md)。
 
 ::: warning
-`icon()` 和 `InlineIcon.of()` 的记号由 `Text` 和 `RichText` 处理。写进 `Label` 时，图标的位置显示为一个无效字符，静态检查报告 `inline-icon-in-label`。
+`icon()` 的记号由 `Text` 和 `RichText` 处理。写进 `Label` 时，图标的位置显示为一个无效字符，静态检查报告 `inline-icon-in-label`。
 :::
 
 ## 格式码

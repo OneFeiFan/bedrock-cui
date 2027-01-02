@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Anchor, Image, Item, Label, Link, Next, Page, Panel, Router, Tabs, Timer, compileNamespace, Button, Close, defineUI, finalize } from '../dist/index.js'
+import { Anchor, Image, Item, Label, Link, Next, Page, Panel, Router, Tabs, Timer, Button, Close, defineUI } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
 import { CuiApp } from '../dist/node/index.js'
 
 const shop = () => defineUI({

@@ -50,7 +50,7 @@ export const materialPage = defineUI({
 })
 ```
 
-国际版在行为包脚本里调用 `materialPage.open(player, { material: { icon: 'demo:core', text: '3' } })`。页面已打开时，再次调用 `open` 会合并传入的属性并刷新表单。下表给出可以直接传给 `material` 的值。
+国际版在行为包脚本里调用 `materialPage.open(player, { material: { icon: 'demo:core', text: '3' } })`。一次更新可以用 `materialPage.patch(player, { material })`。持续变化的数据可以在打开时传入 [reactive 对象](../interaction.md#脚本数据自动更新)，随后修改 `data.material`。下表给出可以直接传给 `material` 的值。
 
 | 传入的值 | 显示结果 |
 |---|---|
@@ -63,13 +63,13 @@ export const materialPage = defineUI({
 
 国际版也可以把 `state` 和 `computed` 的值交给这三个控件。需要在多种外观之间切换时，用带 `icon` 的对象作为初始值。纯数字初始值沿用原生编号绑定。混合图标会多占一个表单按钮来传编号，同一份数据在多处使用只分配一次。
 
-在源码仓库构建后，进入 `examples/dynamic_icons` 运行 `node ../../bin/bedrock-cui.mjs dev`。点击「切换材料」或右上角的物品格，可以依次看到能量核心、闪电、箱子、芯片和空位。
+在仓库根目录运行 `npm run example -- dynamic_icons`。点击「切换材料」或右上角的物品格，可以依次看到能量核心、闪电、箱子、芯片和空位。
 
 ## 显示附加包里的物品
 
 如果其他附加包已经提供可用贴图，可以按需传路径或使用 [resolveItem](../interaction.md#联动资源和包体)。
 
-在控件和文字里写同一个物品标识符。下面的页面展示一块能量核心，下方的配方以图标表示核心和闪电。源码仓库的 `examples/item_icons` 自带示例贴图。构建后进入该目录，运行 `node ../../bin/bedrock-cui.mjs dev` 即可预览。
+在控件和文字里写同一个物品标识符。下面的页面展示一块能量核心，下方的配方以图标表示核心和闪电。源码仓库的 `examples/item_icons` 自带示例贴图。在仓库根目录运行 `npm run example -- item_icons` 即可预览。
 
 ```js
 import { Column, ItemRenderer, Page, Text, defineConfig, defineUI, icon } from 'bedrock-cui'
@@ -129,7 +129,7 @@ const gallery = defineUI({
 })
 ```
 
-在源码仓库构建后，进入 `examples/layout_gallery` 运行 `node ../../bin/bedrock-cui.mjs dev`。示例把五个方块排成两行，点击卡片可在预览日志中查看传给 `pick` 的方块名。
+在仓库根目录运行 `npm run example -- layout_gallery`。示例把五个方块排成两行，点击卡片可在预览日志中查看传给 `pick` 的方块名。
 
 ## API
 
@@ -142,7 +142,7 @@ const gallery = defineUI({
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `item` | `setItem()` | `RenderItem` | 物品标识符、贴图、完整 idAux 或随页面数据切换的图标 |
+| `item` | `setItem(value: RenderItem)` | `RenderItem` | 物品标识符、贴图、完整 idAux 或随页面数据切换的图标 |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

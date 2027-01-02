@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Label, Panel, Size, defineConfig } from '../dist/index.js'
-import { Pages } from '../dist/internal.js'
+import { Label, Panel, Size, defineConfig } from 'bedrock-cui'
+import { Pages } from 'bedrock-cui/internal'
 import { CuiApp, useSapdon } from '../dist/node/index.js'
 import { create } from '../dist/cli/create.js'
 
@@ -15,7 +15,7 @@ const book = () => {
     return new Panel().setSize(200, 120).add(pages, pages.stayButton())
 }
 
-test('create：用 sapdon 的项目模板建项目，加上 bedrock-cui 的配置、示例界面、入口、脚本与示例贴图；mod.info 含 BP / RP 的 UUID', () => {
+test('create：用 Sapdon 的项目模板建项目，加上 bedrock-cui 的配置、示例界面、入口、脚本与示例贴图；mod.info 含 BP / RP 的 UUID', () => {
     const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cui-create-')), 'my_ui')
     create(dir)
     for (const f of ['build.config', 'mod.info', 'cui.config.mjs', 'ui/book.screen.mjs', 'main.mjs', 'scripts/index.js', 'res/textures/cui_example/panel.png', 'res/textures/cui_example/panel.json'])

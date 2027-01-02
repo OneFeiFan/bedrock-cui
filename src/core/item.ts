@@ -13,6 +13,15 @@ export const blocks = {
 export type ItemCatalog = Record<string, string | number>
 export type ItemSource = ItemCatalog | ((name: string) => string | number | undefined)
 
+const isIdAux = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= -2147483648 && value <= 2147483647
+
+/** 静态声明遇到非法编号立即报错。运行时缺失图标则清空旧图并向脚本报告。 */
+export function checkIdAux(value: number): number {
+    if (!isIdAux(value)) throw new Error('ItemRenderer 需要 32 位有符号整数 idAux，收到 ' + String(value))
+    return value
+}
+
 /** 表单文字保留给数量或名称。图标和原生编号每次从同一个值生成，切换时清空另一种外观。 */
 export function itemFields(value: unknown, items?: ItemSource, keepText = false) {
     const object = value && typeof value === 'object' ? value as { text?: unknown, icon?: unknown } : undefined
@@ -25,7 +34,7 @@ export function itemFields(value: unknown, items?: ItemSource, keepText = false)
     } else if (typeof source === 'string' && /^-?\d+$/.test(source)) {
         resolved = Number(source)
     }
-    const native = typeof resolved === 'number' && Number.isInteger(resolved) && resolved >= -2147483648 && resolved <= 2147483647
+    const native = isIdAux(resolved)
     return {
         text: object ? String(object.text ?? '') : keepText || plain ? String(value ?? '') : '',
         icon: typeof resolved === 'string' ? resolved : '',

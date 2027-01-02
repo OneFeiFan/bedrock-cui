@@ -2,8 +2,8 @@
  * 行内图标：写进 Text 的文字里（模板字符串），编译时换成图片或物品控件——16×16 的贴图画进 8×8（或 16×16）界面像素，
  * 清晰、颜色正确、与文字同高；折行、行高由 CUI 的行内排版负责。
  *
- *   const DIAMOND = InlineIcon.of(Textures.DIAMOND)          // 8×8，与文字同高
- *   const BIG = InlineIcon.of(Textures.DIAMOND, 16)          // 16×16，所在行自动加高
+ *   const DIAMOND = icon(Textures.DIAMOND)          // 8×8，与文字同高
+ *   const BIG = icon(Textures.DIAMOND, 16)          // 16×16，所在行自动加高
  *   new Text(`合成需要 ${DIAMOND}×2`, 110, BODY)
  *
  * 为什么不用字形（真机 1.17.0–1.19.0）：emoji 字形页按 1:1 画——16 高（比文字高一倍）或缩成 8×8（模糊）；文字字形页按一半画、
@@ -41,11 +41,6 @@ export class InlineIcon {
     /** 贴图图标的原始材质。物品图标使用 source 中的标识符或编号。 */
     get texture(): Texture | undefined { return this.source instanceof Texture ? this.source : undefined }
 
-    /** 将贴图放到文字里。也可以用 icon() 插入物品。 */
-    static of(texture: Texture | string, size: InlineIconSize = 8, gap = 1): InlineIcon & { readonly texture: Texture } {
-        return InlineIcon._from(Texture.from(texture), size, gap) as InlineIcon & { readonly texture: Texture }
-    }
-
     /** @internal 重用同一记号，避免重复构建页面时继续分配私用区字符。 */
     static _from(source: InlineSource, size: InlineIconSize, gap: number): InlineIcon {
         if (size !== 8 && size !== 16) throw new Error('行内图标尺寸应为 8 或 16')
@@ -75,5 +70,5 @@ export function icon(source: Texture | string | number | PropRef | SlotItem, siz
     if (typeof source === 'number' || (typeof source === 'string' && source.includes(':'))) {
         return InlineIcon._from(source, size, gap)
     }
-    return InlineIcon.of(source, size, gap)
+    return InlineIcon._from(Texture.from(source), size, gap)
 }

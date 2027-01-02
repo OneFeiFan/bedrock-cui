@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Close, Image, Item, Label, Link, Next, Page, Prev, ProgressBar, Router, Tabs, defineUI, drawOrder, finalize, layout, local, walk } from 'bedrock-cui'
+import { Button, Close, Image, Item, Label, Link, Next, Page, Prev, ProgressBar, Router, Tabs, defineUI, local } from 'bedrock-cui'
+import { drawOrder, layout } from '../dist/layout/engine.js'
+import { finalize } from '../dist/core/element.js'
+import { walk } from '../dist/core/node.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 
@@ -82,9 +85,10 @@ test('同一页面以相同槽号生成两端动作，一个数据模型供两�
     const manifest = bedrock.screens[screen.id]
     assert.deepEqual(manifest.buttons.map(b=>[b.method,b.args]),[['pick',[0]],['pick',[1]],['__close',[]]])
     assert.equal(manifest.data.find(d => d.name==='cells').slots.length,2)
-    const emitted = []
-    screen.options.methods.pick.call({emit:(...args)=>emitted.push(args)},1)
-    assert.deepEqual(emitted,[['pick',1]])
+    assert.equal(screen.options.methods, undefined)
+    const reused = defineUI({ ...screen.options, id: 'cui_ui:other' })
+    assert.deepEqual(reused.build().manifest.buttons, manifest.buttons)
+    assert.match(compileNeteaseScreen(reused).python, /OnAction\('pick'/)
     assert.match(first.python,/OnAction\('pick', json.loads\("\[0\]"\)\)/)
     assert.match(first.python,/OnAction\('pick', json.loads\("\[1\]"\)\)/)
     assert.match(first.python,/_cui_prop\('cells', 1, 'icon'\)/)
@@ -223,4 +227,14 @@ test('禁用条件作用到表单和本地控件，数据槽不占用动作槽�
     assert.match(JSON.stringify(net.json), /"target_property_name":"#enabled"/)
     const direct = defineUI({ id: 'cui_ui:direct', actions: ['pick'], page: ({pick}) => new Button().onClick(pick).setSize(20, 16) })
     assert.equal(direct.build().manifest.buttons[0].method, 'pick')
+})
+
+test('共用页面两端拒绝相同的非法属性和未声明的按钮动作', () => {
+    const make = options => defineUI({ id: 'cui_ui:bench', page: () => new Page(), ...options })
+    for (const compile of [screen => screen.build(), compileNeteaseScreen]) {
+        assert.throws(() => compile(make({ props: { parts: { type: Array } } })), /bench.*props.parts.*max/)
+        assert.throws(() => compile(make({ props: { refresh: String } })), /bench.*refresh.*保留名/)
+        const button = () => new Button().setName('rail').onClick({ __method: 'startRail' })
+        assert.throws(() => compile(make({ page: button })), /bench.*rail.*未声明动作.*startRail.*actions/)
+    }
 })

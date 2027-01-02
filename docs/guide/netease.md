@@ -1,14 +1,8 @@
 # 网易 ModSDK 界面
 
-使用源码中的 `bedrock-cui/netease`，可以把 CUI 控件树编译成网易客户端能打开的画布。下面的例子显示一行状态、一个材料网格和两个按钮。点击“换一批”后，在原界面刷新文字和数量。点击“关闭”返回游戏。
+两端共用页面时，保留同一个 `defineUI`，用 [CuiApp.fromConfig(config).compileNetease()](project.md#选择构建入口) 生成画布和 Python 绑定。网易客户端通过 `SetCuiData` 初始化数据，用 `OnAction` 接收点击，用 `PatchCuiData` 合并变化的字段。
 
-这个入口还没有发布到 npm。在源码目录安装锁定依赖并执行 `npm run build`。可以把下面的代码保存为源码仓库里的 `examples/materials.mjs`，再运行 `node examples/materials.mjs`。在其他项目中使用时，让项目依赖这份本地构建。
-
-两个版本共用一个页面时，直接传入 [defineUI 的结果](#和国际版共用页面)。只有网易端需要原生集合时，可以用下面的独立画布入口。
-
-使用 SAPDon 的工程可以通过 [useSapdon 登记网易画布](sapdon.md#登记网易画布)，和物品、方块一次构建。只需生成多个页面及其 Python 绑定时，使用同一份配置调用 `CuiApp.fromConfig(config).compileNetease()`。
-
-需要真实背包和分堆操作时，可以用[独立原生容器](container.md#网易独立原生容器)或[方块容器](container.md#接入已有方块)。只用按钮点选时见[表单物品格](components/button.md#点选来源和目标)。
+已有 Sapdon 项目见[登记网易画布](sapdon.md#登记网易画布)。需要真实拖放时，选择[独立原生容器](container.md#网易独立原生容器)或[方块容器](container.md#接入已有方块)。普通画布的物品格只能点选。
 
 ## 两端怎么选
 
@@ -20,13 +14,100 @@
 | 切换已加载的页面 | [Tabs 和 Link](tabs.md) 在客户端切换 | 同左 |
 | 确认操作 | `actions` 转给 `screen.on`，提交表单 | `OnAction` 收到动作名和参数，画布保持打开 |
 | 更新库存或进度 | `screen.patch` 合并属性，按 [updates 策略](interaction.md#脚本数据自动更新) 在下次显示或替换表单时生效 | `PatchCuiData` 合并字段，原画布读取新值 |
-| 文字中显示物品 | 固定位置用 `Text` 和 `icon(item)`，脚本动态排版用 `RichText` | 共用 `Text` 和 `icon(item)`，用属性更新图标 |
-| 保留翻页历史 | `Router` 和 `Back` 由脚本处理 | 在客户端代码中保存历史，通过属性控制显示 |
+| 文字中显示物品 | 固定位置用 [Text 和 icon](text.md#文字中的图标)，脚本动态排版用 `RichText` | 共用 `Text` 和 `icon(item)`，用属性更新图标 |
+| 保留翻页历史 | [Router 和 Back](pages.md#写法) 由脚本处理 | 在客户端代码中保存历史，通过属性控制显示 |
 | 适配携带版 | 表单编译 `page` | 可另写 [pocket](#两种布局共用数据和动作)，预览可切换布局 |
 
-共用的进度条写成 `new ProgressBar(amount, capacity)`。两端从相同的数值计算千分比。国际版的 `Timer`、脚本信号和生命周期留在行为包中。网易端可在收到世界数据后调用 `PatchCuiData`。
+共用的[进度条](timers.md)写成 `new ProgressBar(amount, capacity)`。两端从相同的数值计算千分比。国际版的 `Timer`、脚本信号和生命周期留在行为包中。网易端可在收到世界数据后调用 `PatchCuiData`。
+
+## 和国际版共用页面
+
+在 `props` 中声明数据，在 `actions` 中列出页面可以发出的动作。同一个 `page` 函数负责布局、取值和按钮参数。下面的例子用两格显示物品数量。点第二格时，两端都收到 `pick` 和索引 `1`。
+
+```js
+import { Grid, Item, ItemCell, Page, defineConfig, defineUI } from 'bedrock-cui'
+import { CuiApp } from 'bedrock-cui/node'
+
+const materials = defineUI({
+    id: 'cui_ui:materials',
+    props: { cells: { type: Array, of: Item, max: 2 } },
+    actions: ['pick'],
+    page: ({ cells, pick }) => new Page().setSize(100, 60).add(
+        new Grid(2).setGap(4).setSize(76, 36).add(
+            cells.map((cell, i) => new ItemCell(cell, 36).onClick(pick, i)),
+        ),
+    ),
+})
+const config = defineConfig({
+    namespace: 'lab',
+    screens: [materials],
+    netease: { scriptDir: 'demo/client' },
+})
+const app = CuiApp.fromConfig(config)
+const international = app.compile()
+const netease = app.compileNetease()
+```
+
+两个编译方法只在构建时调用。国际版按[脚本运行时](runtime.md)接入表单，用 `materials.on('pick', handler)` 接收玩家和槽号。网易把 `netease.ui` 和 `netease.textures` 写进资源包，把 `netease.python` 写进行为包，并把界面路径合入 `ui/_ui_defs.json`。
+
+上例生成 `demo/client/materials.py`。手写的客户端类从中导入 `CuiScreen`，在 `OnAction(self, name, args)` 里检查 `name == 'pick'`，用 `args[0]` 取得槽号。客户端类的注册方法见[让客户端提供数据](#让客户端提供数据)。涉及真实库存时，服务端需要重新核对玩家、目标和槽号。
+
+| 共用数据 | 写法 |
+|---|---|
+| 文字、数字 | `new Label(title)` 显示文字。数值比较用 `selected.number.eq(i)` |
+| 可见性 | `setVisible(enabled)` 控制显示，`setEnabled(enabled)` 控制点击。零是有效数字，空字符串、假和空值表示缺失 |
+| 物品 | `{ text: '3', icon: 'textures/items/apple' }`。物品格用 `ItemCell`，单独显示用 `ItemRenderer` |
+| 列表 | 指定 `max`。数组用空值保留空位，索引从 0 开始。国际版可以为内容和显示条件分别绑定一个[数据槽](props.md#限制) |
+| 动作 | `onClick(pick, i)` 的附加参数在构建时确定，必须能写成 JSON。关闭用 `new Close()` |
+
+共用页面支持 `String`、`Number`、`Boolean`、`Item` 和定长上限的 `Array`。网易编译器会拒绝需要执行 JavaScript 的 `state`、`computed`、`methods`、生命周期和服务端 `Router`。需要这些能力时，把状态和动作处理留在各端的运行时代码中。原来的 `compileNeteaseScreen(namespace, build)` 继续支持网易原生网格与字段绑定。
+
+### 按名称显示附加包物品
+
+`new ItemRenderer('demo:core')` 在页面中独立显示物品。`icon('demo:core', 16)` 让同一件物品出现在 `Text` 的文字中。生成的绑定按名称从客户端取当前物品编号，同一画布复用查询结果。先在附加包里注册物品，无需在 `SetCuiData` 中重复传入固定名称的编号。共用页面的国际版配置见[显示附加包里的物品](components/item-renderer.md#显示附加包里的物品)。
+
+运行时更换物品时，把 `Item` 属性交给 `new ItemRenderer(material)` 和 `icon(material, 16)`。调用 `self.SetCuiData({'material': {'icon': 'demo:core', 'text': '3'}})` 可同时更新图标和数量。完整页面见[运行时切换图标](components/item-renderer.md#运行时切换图标)。
+
+## 两种布局共用数据和动作
+
+在 `defineUI` 里用 `page` 写经典版布局，用 `pocket` 写携带版布局。下面两格在经典版中各占 22 像素，在携带版中各占 34 像素。即使第一格为空，点击第二格仍会发出 `pick(1)`。
+
+```js
+import { Grid, Item, ItemCell, Page, ProgressBar, defineUI } from 'bedrock-cui'
+import { compileNeteaseScreen } from 'bedrock-cui/netease'
+
+const layout = side => ({ cells, amount, pick }) => new Page().setSize(96, 56).add(
+    new Grid(2).setGap(4).setRect(8, 4, 80, side).add(
+        cells.map((item, i) => new ItemCell(item, side).setName('cell' + i).onClick(pick, i)),
+    ),
+    new ProgressBar(amount, 8).setRect(8, 44, 80, 6),
+)
+const tray = defineUI({
+    id: 'cui_ui:tray',
+    props: { cells: { type: Array, of: Item, max: 2 }, amount: { type: Number, default: 3 } },
+    actions: ['pick'],
+    page: layout(22),
+    pocket: layout(34),
+})
+const result = compileNeteaseScreen(tray)
+```
+
+网易端生成一份 JSON UI 和一份 Python 绑定，游戏通过 `$pocket_screen` 选择布局。国际版表单用 `page`。两种布局可以调换按钮和进度条的位置。编译器按动作名和参数匹配按钮，按数值来源和上限匹配进度条。把第二格移到第一排时，仍要传原来的 `pick(1)`。字段绑定、动作参数或进度计算不一致时会报错。动作不匹配时，错误里会列出相应的参数和控件路径。用 `setName()` 给按钮命名，方便定位。
+
+已有工程可以继续使用 [netease.pocket](sapdon.md#登记网易画布)。同一界面只选一种携带版声明方式。
+
+在源码仓库根目录运行 `npm run example -- shared_page`。打开浏览器预览，切换布局，试着把 `amount` 从 3 改成 6 并应用。进度条将从八分之三变为四分之三。点击空的第二格，日志中会出现 `pick(1)`。
+
+仓库的[共用材料页](../../examples/shared_page/cui.config.mjs)有四格，下面的两个接入文件都按已用格数显示进度。
+
+- 国际版调用 [openMaterials](../../examples/shared_page/bedrock.mjs)，拿到 `reactive` 对象。收到确认后修改 `data.cells`，进度由 `amount` 的读取方法计算。
+- 网易把 [MaterialPanel.py](../../examples/shared_page/MaterialPanel.py) 放在生成的 `demo/client/materials.py` 旁。用 `demo.client.MaterialPanel.MaterialPanel` 注册客户端类，界面名取生成模块的 `SCREEN_DEF`。点第二格后标题显示“槽号 1”。收到确认后调用 `view.show_cells(cells)`，传入含空位的完整列表。
+
+这两个文件只演示显示数据。网页预览使用页面默认值，可以修改 `amount` 和 `capacity`。游戏接入示例会将上限设为 4，按实际占用格数计算进度。
 
 ## 编写画布
+
+需要直接操作网易的字段、集合和按钮时，可以用 `bedrock-cui/netease` 单独编译。下面演示材料网格。点击“换一批”更新文字和数量，点击“关闭”返回游戏。把代码保存为源码仓库中的 `examples/materials.mjs`，在仓库根目录执行 `node examples/materials.mjs`。
 
 `compileNeteaseScreen` 的第一个参数是独立的 UI 命名空间。第二个参数是创建控件树的函数。布局、文字样式和表达式沿用 CUI 的写法。
 
@@ -119,76 +200,3 @@ def show():
 命名空间、集合、字段和动作使用字母、数字和下划线，首字符不能是数字。相同字段重复使用只生成一个回调。同名字段类型不一致或把集合字段用于另一个网格时，编译会报告错误。
 
 网易会高频调用 `ViewBinder` 读取界面数据。让服务端校验物品操作，客户端收到结果后调用 `SetCuiData`。不要在取值回调里读写背包、结算配方或发送网络请求。详见网易的[UI 数据绑定](https://github.com/MCNeteaseDevs/netease-bedrock-wiki/blob/main/mcguide/18-%E7%95%8C%E9%9D%A2%E4%B8%8E%E4%BA%A4%E4%BA%92/70-UI%E6%95%B0%E6%8D%AE%E7%BB%91%E5%AE%9A.md)和[按钮映射及画布说明](https://github.com/MCNeteaseDevs/netease-bedrock-wiki/blob/main/mcguide/18-%E7%95%8C%E9%9D%A2%E4%B8%8E%E4%BA%A4%E4%BA%92/30-UI%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3.md)。
-
-## 和国际版共用页面
-
-在 `props` 中声明数据，在 `actions` 中列出页面可以发出的动作。同一个 `page` 函数负责布局、取值和按钮参数。下面的例子用两格显示物品数量。点第二格时，两端都收到 `pick` 和索引 `1`。
-
-```js
-import { Grid, Item, ItemCell, Page, defineUI } from 'bedrock-cui'
-import { CuiApp } from 'bedrock-cui/node'
-import { compileNeteaseScreen } from 'bedrock-cui/netease'
-
-const materials = defineUI({
-    id: 'cui_ui:materials',
-    props: { cells: { type: Array, of: Item, max: 2 } },
-    actions: ['pick'],
-    page: ({ cells, pick }) => new Page().setSize(100, 60).add(
-        new Grid(2).setGap(4).setSize(76, 36).add(
-            cells.map((cell, i) => new ItemCell(cell, 36).onClick(pick, i)),
-        ),
-    ),
-})
-const international = new CuiApp('lab').addScreen(materials).compile()
-const netease = compileNeteaseScreen(materials)
-```
-
-两个编译入口只在构建时使用。国际版按[脚本运行时](./runtime.md)接入表单。将页面定义单独导出，行为包用 `materials.on('pick', (player, index) => …)` 接收动作。调用 `materials.open(player, { cells })` 打开界面。收到新库存时用 `materials.patch(player, { cells })`，只想在下次交互时显示可传第三个参数 `{ defer: true }`。
-
-网易端按上文写入 `netease.json` 和 `netease.python` 并注册画布。客户端收到快照后调用 `self.SetCuiData({'cells': cells})`。在 `OnAction(self, name, args)` 里检查 `name == 'pick'`，用 `args[0]` 取得槽号。两端都由服务端复查玩家、目标库存和槽号，再把更新后的快照发回界面。
-
-| 共用数据 | 写法 |
-|---|---|
-| 文字、数字 | `new Label(title)` 显示文字。数值比较用 `selected.number.eq(i)` |
-| 可见性 | `setVisible(enabled)` 控制显示，`setEnabled(enabled)` 控制点击。零是有效数字，空字符串、假和空值表示缺失 |
-| 物品 | `{ text: '3', icon: 'textures/items/apple' }`。物品格用 `ItemCell`，单独显示用 `ItemRenderer` |
-| 列表 | 指定 `max`。数组用空值保留空位，索引从 0 开始。国际版可以为内容和显示条件分别绑定一个[数据槽](props.md#限制) |
-| 动作 | `onClick(pick, i)` 的附加参数在构建时确定，必须能写成 JSON。关闭用 `new Close()` |
-
-共用页面支持 `String`、`Number`、`Boolean`、`Item` 和定长上限的 `Array`。网易编译器会拒绝需要执行 JavaScript 的 `state`、`computed`、`methods`、生命周期和服务端 `Router`。需要这些能力时，把状态和动作处理留在各端的运行时代码中。原来的 `compileNeteaseScreen(namespace, build)` 继续支持网易原生网格与字段绑定。
-
-### 按名称显示附加包物品
-
-`new ItemRenderer('demo:core')` 在页面中独立显示物品。`icon('demo:core', 16)` 让同一件物品出现在 `Text` 的文字中。生成的绑定按名称从客户端取当前物品编号，同一画布复用查询结果。先在附加包里注册物品，无需在 `SetCuiData` 中重复传入固定名称的编号。共用页面的国际版配置见[显示附加包里的物品](components/item-renderer.md#显示附加包里的物品)。
-
-运行时更换物品时，把 `Item` 属性交给 `new ItemRenderer(material)` 和 `icon(material, 16)`。调用 `self.SetCuiData({'material': {'icon': 'demo:core', 'text': '3'}})` 可同时更新图标和数量。完整页面见[运行时切换图标](components/item-renderer.md#运行时切换图标)。
-
-## 两种布局共用数据和动作
-
-在 `defineUI` 里用 `page` 写经典版布局，用 `pocket` 写携带版布局。下面两格在经典版中各占 22 像素，在携带版中各占 34 像素。即使第一格为空，点击第二格仍会发出 `pick(1)`。
-
-```js
-import { Grid, Item, ItemCell, Page, ProgressBar, defineUI } from 'bedrock-cui'
-import { compileNeteaseScreen } from 'bedrock-cui/netease'
-
-const layout = side => ({ cells, amount, pick }) => new Page().setSize(96, 56).add(
-    new Grid(2).setGap(4).setRect(8, 4, 80, side).add(
-        cells.map((item, i) => new ItemCell(item, side).setName('cell' + i).onClick(pick, i)),
-    ),
-    new ProgressBar(amount, 8).setRect(8, 44, 80, 6),
-)
-const tray = defineUI({
-    id: 'cui_ui:tray',
-    props: { cells: { type: Array, of: Item, max: 2 }, amount: { type: Number, default: 3 } },
-    actions: ['pick'],
-    page: layout(22),
-    pocket: layout(34),
-})
-const result = compileNeteaseScreen(tray)
-```
-
-网易端生成一份 JSON UI 和一份 Python 绑定，游戏通过 `$pocket_screen` 选择布局。国际版表单用 `page`。两种布局可以调换按钮和进度条的位置。编译器按动作名和参数匹配按钮，按数值来源和上限匹配进度条。把第二格移到第一排时，仍要传原来的 `pick(1)`。字段绑定、动作参数或进度计算不一致时会报错。动作不匹配时，错误里会列出相应的参数和控件路径。用 `setName()` 给按钮命名，方便定位。
-
-已有工程可以继续使用 [netease.pocket](sapdon.md#登记网易画布)。同一界面只选一种携带版声明方式。
-
-在源码仓库构建后，进入 `examples/shared_page` 执行 `node ../../bin/bedrock-cui.mjs dev`。打开浏览器预览，切换布局，试着把 `amount` 从 3 改成 6 并应用。进度条将从八分之三变为四分之三。点击空的第二格，日志中会出现 `pick(1)`。

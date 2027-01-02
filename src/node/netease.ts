@@ -7,7 +7,7 @@ import { compileNeteaseScreen } from '../netease/index.js'
 import { checkName } from '../netease/bindings.js'
 import { encodePng } from './tools.js'
 
-/** 路径分别相对资源包、行为包。独立编译和 SAPDon 共用同一批输出。 */
+/** 路径分别相对资源包、行为包。独立编译和 Sapdon 共用同一批输出。 */
 export interface NeteaseBundle {
     ui: Record<string, object>
     python: Record<string, string>
@@ -56,20 +56,22 @@ export function compileCanvas(screens: readonly Screen[], options: NeteaseOption
     return bundle
 }
 
-// 只通过 SAPDon 构建包交付文件。网易端无需生成国际版的表单与 JS 入口。
+// 只通过 Sapdon 构建包交付文件。网易端无需生成国际版的表单与 JS 入口。
 export function registerCanvas(sapdon: SapdonCore, namespace: string, compile: () => NeteaseBundle) {
-    if (!sapdon.addPacketResolver) throw new Error('网易画布需要 SAPDon 的 addPacketResolver')
+    if (!sapdon.addPacketResolver) throw new Error('网易画布需要 Sapdon 的 addPacketResolver')
     const isIndex = (e: { root: string, path: string, name: string }) =>
         e.root === 'resource' && /^ui\/?$/.test(e.path) && e.name === '_ui_defs'
     let canvas: NeteaseBundle
     sapdon.GRegistry.beforeSubmit(entries => {
         canvas = compile()
-        for (const [file, data] of Object.entries(canvas.ui)) {
+        for (const file of Object.keys(canvas.ui)) {
             const name = path.posix.basename(file, '.json')
             if (entries.some(e => e.root === 'resource' && /^ui\/?$/.test(e.path) && e.name === name)) {
                 throw new Error('界面已经登记 ' + file)
             }
-            sapdon.GRegistry.register(name, 'resource', 'ui/', data)
+        }
+        for (const [file, data] of Object.entries(canvas.ui)) {
+            sapdon.GRegistry.register(path.posix.basename(file, '.json'), 'resource', 'ui/', data)
         }
         if (sapdon.UISystemRegistry) {
             const index = entries.filter(isIndex).at(-1)?.data as { ui_defs?: string[] } | undefined

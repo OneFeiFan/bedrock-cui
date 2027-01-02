@@ -1,3 +1,4 @@
+// 两端普通页面。方块大图和行内图标读取同一份物品外观。
 import { Color, ItemRenderer, Page, Row, Text, TextStyle, defineConfig, defineUI, icon } from 'bedrock-cui'
 import { backdrop, closeButton } from '../vanilla.mjs'
 import { items } from './materials.mjs'
@@ -20,6 +21,9 @@ export const recipe = defineUI({
 })
 
 export default defineConfig({
-    namespace: 'recipes', screens: [recipe], items,
-    textures: ['res', '../cui_toggle_test/vanilla'], netease: { scriptDir: 'demo/client' },
+    namespace: 'recipes',
+    screens: [recipe],
+    netease: { scriptDir: 'demo/client' },
+    items,
+    textures: ['res', '../cui_toggle_test/vanilla'],
 })

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { checkIdAux } from '../components/itemRenderer.js'
+import { checkIdAux } from '../core/item.js'
 import type { CuiConfig } from '../core/config.js'
 import { decodePng, encodePng } from './tools.js'
 

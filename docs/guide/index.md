@@ -4,9 +4,22 @@
 
 ### 入门
 
-- [简介](introduction.md)
-- [工作原理](how-it-works.md)
+- [选普通页面还是原生容器](introduction.md)
 - [快速上手](quick-start.md)
+- [项目配置与编译](project.md)
+- [按操作选择示例](examples/choose.md)
+
+### 普通页面
+
+- [写第一个页面函数](screens.md)
+- [声明数据与列表](props.md)
+- [本地交互和数据更新](interaction.md)
+- [国际版脚本逻辑](logic.md)
+- [网易画布和客户端绑定](netease.md)
+
+### 原生容器
+
+- [方块容器、独立容器与布局复用](container.md)
 
 ### 搭建界面
 
@@ -17,45 +30,34 @@
 - [叠放](layering.md)
 - [字形图标](glyph-icons.md)
 
-### 界面文件
+### 导航与动画
 
-- [界面文件](screens.md)
-- [数据（props）](props.md)
-- [逻辑](logic.md)
-- [页面](pages.md)
+- [脚本翻页与返回](pages.md)
 - [动画](animation.md)
 - [计时显示](timers.md)
 
 ### 界面内的交互
 
-- [本地交互和数据更新](interaction.md)
 - [选项卡](tabs.md)
 - [滚动](scroll.md)
 - [拖动](dragging.md)
 - [表达式](bindings.md)
 
-### 脚本
-
-- [脚本端](runtime.md)
-
-### 工具
+### 预览与交付
 
 - [浏览器预览](preview.md)
 - [静态检查](lint.md)
+- [国际版脚本接入](runtime.md)
 - [构建与打包](packaging.md)
-- [在 sapdon 中使用](sapdon.md)
-- [网易 ModSDK 界面](netease.md)
-- [原生容器与表单布局复用](container.md)
+- [在 Sapdon 中使用](sapdon.md)
 
 ### 进阶
 
+- [国际版表单的工作原理](how-it-works.md)
 - [跨平台](cross-platform.md)
 - [脚本端的性能](performance.md)
 - [生成普通网页](web-output.md)
-
-## 示例
-
-- [旧日成就](examples/legacy-achievements.md)
+- [完整项目 · 旧日成就](examples/legacy-achievements.md)
 
 ## 组件
 
@@ -71,6 +73,7 @@
 - [Draggable](components/draggable.md)
 - [ItemRenderer](components/item-renderer.md)
 - [Button 与 ItemCell](components/button.md)
+- [ContainerPage、SlotGrid 与 Slot](components/slots.md)
 - [Toggle](components/toggle.md)
 - [Stack（原生层级）](components/stack.md)
 - [Raw](components/raw.md)
@@ -78,7 +81,7 @@
 ### 组件
 
 - [Paragraph](components/paragraph.md)
-- [Text 与 InlineIcon](components/text.md)
+- [Text 与 icon()](components/text.md)
 - [GlyphSheet](components/glyph-sheet.md)
 
 ### 界面文件
@@ -94,6 +97,7 @@
 
 - [`bedrock-cui`](reference/api-core.md)
 - [`bedrock-cui/node`](reference/api-node.md)
+- [`bedrock-cui/netease`](reference/api-netease.md)
 - [`bedrock-cui/runtime`](reference/api-runtime.md)
 - [`bedrock-cui/web`](reference/api-web.md)
 - [`bedrock-cui/dom`](reference/api-dom.md)

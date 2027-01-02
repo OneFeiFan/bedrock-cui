@@ -65,7 +65,7 @@ function tables(name) {
     const owner = decls.find((d) => d.members.some((m) => ts.isConstructorDeclaration(m)))
     const ctors = owner ? owner.members.filter((m) => ts.isConstructorDeclaration(m) && !isDeprecated(m) && isPublic(m)) : []
     const hidden = owner && !ctors.length    // 构造函数不公开：用静态方法创建
-    const sigs = ctors.length ? (ctors.length > 1 ? ctors.filter((c) => !c.body) : ctors).map((c) => `new ${name}(${c.parameters.map((p) => p.getText()).join(', ')})`) : hidden ? [] : [`new ${name}()`]
+    const sigs = ctors.length ? (ctors.length > 1 ? ctors.filter((c) => !c.body) : ctors).map((c) => `new ${name}(${c.parameters.map((p) => p.getText().replace(/^readonly\s+/, '')).join(', ')})`) : hidden ? [] : [`new ${name}()`]
     const props = new Map(), methods = []
     for (const d of decls) for (const m of d.members) {
         const isStatic = !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static)
@@ -73,7 +73,9 @@ function tables(name) {
         const n = m.name?.getText()
         if (!n || n === 'type' || n === 'direction') continue
         if (ts.isGetAccessorDeclaration(m) || ts.isPropertyDeclaration(m)) {
-            if (!props.has(n)) props.set(n, { name: n, type: typeText(m), doc: doc(m), readonly: ts.isPropertyDeclaration(m) && !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) })
+            if (!props.has(n)) props.set(n, { name: n, type: typeText(m), doc: doc(m), readonly: ts.isGetAccessorDeclaration(m)
+                ? !d.members.some(other => ts.isSetAccessorDeclaration(other) && other.name.getText() === n && isPublic(other))
+                : !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) })
         } else if (ts.isMethodDeclaration(m) && m.body) {
             if (methods.some((x) => x.name === n)) continue
             const overloads = d.members.filter((o) => ts.isMethodDeclaration(o) && o.name.getText() === n && !o.body && !isDeprecated(o))
@@ -90,7 +92,7 @@ function tables(name) {
         md += `\n**属性**\n\n| 属性 | 设置方法 | 类型 | 说明 |\n|---|---|---|---|\n`
         for (const p of rows) {
             const s = setterOf(p.name)
-            const how = s ? (s.sigs.length > 1 ? s.sigs.map((x) => `\`${esc(x)}\``).join('<br>') : `\`${s.name}()\``) : p.readonly ? '只读' : '—'
+            const how = s ? s.sigs.map((x) => `\`${esc(x)}\``).join('<br>') : p.readonly ? '只读' : '—'
             md += `| \`${p.name}\` | ${how} | \`${esc(p.type)}\` | ${esc(p.doc || s?.doc || '')} |\n`
         }
     }

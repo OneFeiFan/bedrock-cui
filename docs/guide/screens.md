@@ -1,12 +1,23 @@
 # 界面文件
 
-一个界面写在一个文件里，通常命名为 `ui/名字.screen.mjs`。文件用 `defineUI({ … })` 定义界面：数据、逻辑，以及界面的根页面。本节介绍文件的整体结构；各部分的写法见[数据（props）](props.md)、[逻辑](logic.md)、[页面](pages.md)和「搭建界面」一章。
+普通页面用 `defineUI` 声明。先写 `props` 和 `actions`，再让 `page` 把它们绑定到控件。小示例可以直接写在 `cui.config.mjs` 里，项目变大后把页面拆到 `ui/名字.screen.mjs`，配置文件只负责[登记](project.md)。
 
 在 `defineUI` 中直接写 `page({ title, buy }) { … }` 时，支持 TypeScript 的编辑器可以根据 `props`、`state`、`computed`、`methods` 和 `actions` 提示字段。列表在页面中是占位值数组，方法和动作是交给 `onClick` 的引用。另写的[携带版页面](netease.md#两种布局共用数据和动作)使用相同的参数。
 
+## 选择编译目标
+
+`CuiApp.fromConfig(config)` 和 `app.addScreen(screen)` 先登记页面。调用编译方法时，CUI 才执行所选目标的页面函数。每次构建都应返回新的组件树，避免在页面函数里登记事件、扣除物品或启动计时任务。
+
+| 编译方法 | 执行的布局 | 点击 `actions` 中的 `pick` 后 |
+|---|---|---|
+| `app.compile()` | 国际版表单使用 `page` | 行为包用 `screen.on('pick', handler)` 接收 |
+| `app.compileNetease()` | 网易画布使用 `page` 和可选的 `pocket` | 客户端用 `OnAction` 接收，再由项目决定是否通知服务端 |
+
+两端共用页面时，把数据写进 `props`，把需要提交的动作写进 `actions`。同名动作无需再写进 `methods`。两端都可以用 [local](interaction.md#本地开关) 处理当前窗口内的选择。完整示例见[共用材料页](../../examples/shared_page/cui.config.mjs)。
+
 ## 文件的结构
 
-下面是一个商店界面：显示金币与一件物品，点击「购买」时金币减少。
+下面的国际版商店演示 JS 状态和方法。点击“购买”只改变演示数字。实际交易由项目校验库存、余额与发放结果。
 
 ```js preview=shop 240x140
 // ui/shop.screen.mjs
@@ -46,7 +57,7 @@ const shop = defineUI({
         coinText() { return `金币：${this.coins}` },
     },
     methods: {
-        buy() { this.coins -= 1 },
+        buy() { if (this.coins > 0) this.coins-- },
     },
 
     // ———— 根页面 ————
@@ -108,7 +119,7 @@ export const notice = defineUI({
 
 `...info` 会读取其余所有字段。国际版按读取的字段分配表单数据槽。页面有长列表时，按需解构要交给子组件的字段，可以省下未使用的槽位。
 
-完整示例在仓库的 `examples/notice_board`。进入该目录运行 `node ../../bin/bedrock-cui.mjs dev`，点击“查看行程”和“返回简介”可以在当前页面切换。点击“报名”才会发出 `join`。项目脚本确认报名后传入 `joined: true`，按钮所在的位置会显示“已报名”。国际版在表单重新显示时生效，网易可以更新当前画布。
+在仓库根目录运行 `npm run example -- notice_board`，点击“查看行程”和“返回简介”可以在当前页面切换。点击“报名”才会发出 `join`。项目脚本确认报名后传入 `joined: true`，按钮所在的位置会显示“已报名”。国际版在表单重新显示时生效，网易可以更新当前画布。
 
 ## 页面相当于模板
 
@@ -116,41 +127,30 @@ export const notice = defineUI({
 
 | | 页面（`page` 与其中的页面函数） | 逻辑（`state`、`computed`、`methods`、生命周期） |
 |---|---|---|
-| 何时运行 | 构建时运行一次 | 游戏运行时 |
+| 何时运行 | 每次编译相应布局时 | 国际版构建时读取初始状态和计算示例值，玩家打开界面后按操作更新 |
 | 在哪里运行 | 构建工具（Node.js）中；结果编译为 JSON UI，由游戏客户端显示 | 行为包脚本中 |
 | 能做什么 | 搭建组件树，指定数据显示在哪里、按钮调用哪个方法 | 修改状态、计算显示的值、调用游戏的脚本 API |
 
-页面相当于 Vue 的模板：它描述界面的结构，以及数据显示的位置。页面函数中写的循环、条件、函数，只在构建时运行一次，用来生成结构；游戏运行时不执行这些代码。运行时由游戏客户端计算的，只有[表达式](bindings.md)（整数运算、比较、包含、与或非）。因此页面函数拿到的 `coinText`、`item` 并不是值，而是「这项数据」的占位：它们可以显示在控件上、作为显示条件，但不能在页面函数中用 JavaScript 判断它们的内容。需要根据数据计算的，写在逻辑的 `computed` 中。
+页面函数中的循环和条件决定组件树的结构。游戏客户端按[表达式](bindings.md)计算可见性和显示内容。页面参数里的 `coinText` 和 `item` 是数据占位，不能直接用 JavaScript 的 `if` 判断玩家当前的数据。国际版可在 `computed` 中计算，双端共用时由项目算好后通过 `props` 传入。
 
 ## 在逻辑中使用游戏的脚本 API
 
-界面文件在构建时会被 Node.js 导入，所以文件开头不能导入游戏的脚本模块（`@minecraft/server`）。逻辑中用 `this.mc` 代替它，`this.player` 是打开界面的玩家：
+界面文件在构建时也会被 Node.js 导入。避免在文件开头导入 `@minecraft/server`。国际版的 `methods` 可以从 `this.player` 读取当前玩家，通过 `this.mc` 访问游戏脚本模块。例如，将上例的 `buy` 换成下面的方法，就能给玩家发送一条消息。
 
 ```js
+// 接上例，替换 methods
 methods: {
     buy() {
-        this.coins -= 1
-        const bag = this.player.getComponent('minecraft:inventory').container
-        bag.addItem(new this.mc.ItemStack('minecraft:diamond', 1))
+        this.player.sendMessage('已收到购买请求')
     },
 },
 ```
 
+需要两端共用购买入口时，把 `buy` 声明在 `actions` 中，删除同名的 `methods.buy`，把余额显示值改由 `props` 传入。项目按[编译目标](#选择编译目标)处理购买请求。
+
 ## 登记界面
 
-界面要在项目配置 `cui.config.mjs` 的 `screens` 中登记，预览和构建才会包含它：
-
-```js
-// cui.config.mjs
-import { defineConfig } from 'bedrock-cui'
-import shop from './ui/shop.screen.mjs'
-
-export default defineConfig({
-    namespace: 'shop',
-    screens: [shop],
-    textures: ['res'],
-})
-```
+把上面的 `shop` 保存为 `ui/shop.screen.mjs`，在 `cui.config.mjs` 中导入并加入 `screens`。具体写法见[登记界面](quick-start.md#登记界面)。原生工作区单独登记在 [containers](project.md#把两种页面登记在一起)。
 
 ## 在脚本中打开
 
@@ -170,6 +170,8 @@ world.afterEvents.itemUse.subscribe((e) => {
 | 方法 | 作用 |
 |---|---|
 | `shop.open(玩家, props)` | 为玩家打开界面。`props` 可省略，没有传入的项取默认值。界面已经打开时，合并新的值并更新显示 |
+| `shop.patch(玩家, props, options?)` | [合并已打开页面的数据](logic.md#更新显示)，关闭时返回 `false` |
+| `shop.nextTick(玩家, 回调)` | [本轮更新处理完后回调一次](interaction.md#更新后执行一次)，关窗取消 |
 | `shop.close(玩家)` | 关闭玩家的这个界面，之后调用 `onClose()` |
 | `shop.isOpen(玩家)` | 玩家是否打开着这个界面 |
 

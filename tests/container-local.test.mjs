@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    Anim, Button, ContainerPage, Draggable, Image, Label, Panel, ProgressBar, Router, Row, Scroll,
-    Slot, Tabs, Toggle, compileContainer, defineContainer, defineUI, drawOrder, finalize, layout, local, ref,
+    Anim, Button, ContainerPage, Draggable, Image, Label, Panel, ProgressBar, Router, Row, Scroll, Slot, Tabs,
+    Toggle, compileContainer, defineContainer, defineUI, local, ref,
 } from 'bedrock-cui'
+import { drawOrder, layout } from '../dist/layout/engine.js'
+import { finalize } from '../dist/core/element.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 import { checklist } from '../examples/native_container/local.mjs'

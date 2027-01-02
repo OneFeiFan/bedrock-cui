@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { drawOrder, signal } from 'bedrock-cui'
+import { signal } from 'bedrock-cui'
+import { drawOrder } from 'bedrock-cui/internal'
 import { mountPreview, runScreenInBrowser } from 'bedrock-cui/web'
 import screen from '../ui/achievements.screen.mjs'
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))

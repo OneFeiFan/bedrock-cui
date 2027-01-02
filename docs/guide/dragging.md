@@ -92,6 +92,6 @@ document.getElementById('reset').addEventListener('click', () => preview.resetDr
 
 完整的属性见 [Draggable](components/draggable.md)，预览的接入方式见[浏览器预览](preview.md)。
 
-`bedrock-cui/dom` 的 `renderHtml()` 只生成静态 HTML，保留容器定位；需要上述鼠标与触摸交互时使用 `mountPreview()`。
+`bedrock-cui/dom` 的 [renderHtml](web-output.md) 只生成静态 HTML，保留容器定位；需要上述鼠标与触摸交互时使用 `mountPreview()`。
 
 可运行的地图示例见[旧日成就](examples/legacy-achievements.md)。

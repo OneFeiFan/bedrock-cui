@@ -1,7 +1,10 @@
 // 原生拖动：输出 input_panel；累计位移与 offset 独立，预览按同一方向和父尺寸约束排版。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Anchor, Draggable, Grid, Panel, Stack, compileNamespace, defineUI, finalize, findBox, layout } from '../dist/index.js'
+import { Anchor, Draggable, Grid, Panel, Stack, defineUI } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
+import { findBox, layout } from '../dist/layout/engine.js'
 
 const run = (root, env = {}) => layout(finalize(root), { viewport: [200, 100], ...env })
 const R = box => [box.rect.x, box.rect.y, box.rect.w, box.rect.h]

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { InlineIcon, ItemRenderer, Page, Text, compileNamespace, defineUI, icon } from 'bedrock-cui'
+import { ItemRenderer, Page, Text, defineUI, icon } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 import { encodePng, decodePng } from '../dist/node/tools.js'
@@ -30,7 +31,7 @@ test('附加包名称按编译目标解析，缺失时绝不猜注册顺序', ()
     assert.equal(out.match(/"#item_id_aux":-638648320/g).length, 2)
     assert.equal(out.match(/textures\/items\/spark/g).length, 2)
     assert.equal(icon(block, 16).marker, icon(block, 16).marker)
-    assert.equal(icon('textures/items/test').texture.path, InlineIcon.of('textures/items/test').texture.path)
+    assert.equal(icon('textures/items/test').texture.path, 'textures/items/test')
     const row = JSON.stringify(compile(new Text(`A${icon('minecraft:chest')} B${icon(3801088, 16)}`)))
     assert.match(row, /"#item_id_aux":3538944/)
     assert.match(row, /"#item_id_aux":3801088/)
@@ -110,4 +111,14 @@ test('配方示例在独立控件和文字中复用同一组物品', async () =>
     const net = compileNeteaseScreen(recipe)
     assert.equal(net.python.match(/return self\._cui_item\(/g).length, 4)
     assert.equal(JSON.stringify(net.json).match(/"renderer":"inventory_item_renderer"/g).length, 8)
+})
+
+test('同一个图标切换静态来源时清除旧字段，非法编号不会破坏当前外观', () => {
+    const cell = new ItemRenderer('minecraft:chest')
+    cell.setItem('textures/items/apple')
+    assert.equal(compile(cell).texture, 'textures/items/apple')
+    cell.setItem(-2147483648)
+    assert.equal(compile(cell).property_bag['#item_id_aux'], -2147483648)
+    for (const bad of [-2147483649, NaN, null, {}]) assert.throws(() => cell.setItem(bad), /idAux/)
+    assert.equal(compile(cell).property_bag['#item_id_aux'], -2147483648)
 })

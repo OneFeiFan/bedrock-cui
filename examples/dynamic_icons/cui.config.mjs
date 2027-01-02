@@ -1,3 +1,4 @@
+// 国际版表单。切换材料时由一个计算属性同步更新三处图标。
 import {
     Color, Item, ItemCell, ItemRenderer, Page, Text, TextStyle, defineConfig, defineUI, icon,
 } from 'bedrock-cui'
@@ -37,7 +38,7 @@ export const switcher = defineUI({
 export default defineConfig({
     namespace: 'dynamic_icons',
     screens: [switcher],
-    preview: { viewport: [236, 116] },
-    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'],
     items,
+    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'],
+    preview: { viewport: [236, 116] },
 })

@@ -20,8 +20,8 @@ const slot = new Raw({ size: [18, 18] }, 'common.inventory_icon_panel')
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `json` | `setJson()` | `Record<string, unknown>` | 原样输出的 JSON |
-| `template` | `setTemplate()` | `string \| undefined` | 继承的模板（name@模板） |
+| `json` | `setJson(v: Record<string, unknown>)` | `Record<string, unknown>` | 原样输出的 JSON |
+| `template` | `setTemplate(v: string)` | `string \| undefined` | 继承的模板（name@模板） |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

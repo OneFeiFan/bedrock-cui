@@ -6,9 +6,9 @@
  * 玩家点击绑定了方法的按钮（Button().onClick）→ 调用 methods 中的方法 → 以新的 props 重新打开，刚才点击的按钮获得默认焦点（真机 1.36.0）；
  * 翻页按钮按路由表翻页；玩家关闭表单 → onClose，实例销毁。设计见 docs/design/screen-api.md。
  */
-import { _propDefault, writeDataSlot, type Screen, type ScreenManifest } from '../core/screen.js'
+import { _propDefault, formUpdates, writeDataSlot, type Screen, type ScreenManifest } from '../core/screen.js'
 import { buttonIconOf, pageTitle, pagingButtons, pagingResponse, type FormButtonSpec, type ServerPaging } from '../core/serverPagesShared.js'
-import { Effect, Signal } from '../core/reactivity.js'
+import { Effect, Signal, reactive, isReactive } from '../core/reactivity.js'
 import { writeRanks } from '../core/item.js'
 import { progressPermille } from '../core/progress.js'
 
@@ -53,7 +53,7 @@ type Manifest = ScreenManifest & { paging?: ServerPaging }
 class Instance {
     state: Record<string, unknown>
     ctx: Record<string, any>
-    openProps: Record<string, unknown> = {}
+    private readonly propSources = new Map<string, Record<string, unknown>>()
     page?: string
     dir: 'prev' | 'next' | 'back' = 'next'
     /** 多页时的历史（back() 返回用） */
@@ -98,39 +98,21 @@ class Instance {
     forceRefresh = false
     readonly dependencies: Effect
     shown?: FormSpec
+    /** 页面按钮和 this.method() 使用同一条调用路径，只有国际版运行时需要转发动作。 */
+    method(name: string) {
+        const { methods, actions } = this.screen.options
+        if (actions?.includes(name)) return (...args: unknown[]) => this.ctx.emit(name, ...args)
+        if (methods && Object.hasOwn(methods, name)) return methods[name].bind(this.ctx)
+    }
+
     /** 每个图文字段只保留上一次结果，其他字段变化时复用。实例关闭时一起释放。 */
     private richText?: Map<number, { source: string, buttons: Record<number, FormButtonSpec> }>
 
     constructor(readonly screen: Screen, readonly manifest: Manifest, readonly player: ScreenPlayer, readonly runtime: ScreenRuntime) {
-        const { state, computed = {}, methods = {}, props = {} } = screen.options
-        // 深层响应式：普通对象与数组的任何修改（含 push）都触发更新；类的实例（游戏对象、Timer）不跟踪
-        const proxies = new WeakMap<object, object>()
-        const originals = new WeakMap<object, object>()
-        const changed = () => { this.dirty = true; runtime.enqueue(this) }
-        this.dependencies = new Effect(changed, true)
-        const reactive = <T>(v: T): T => {
-            if (!v || typeof v !== 'object') return v
-            if (originals.has(v as object)) return v
-            const proto = Object.getPrototypeOf(v)
-            if (proto !== Object.prototype && proto !== Array.prototype && proto !== null) return v
-            const hit = proxies.get(v as object)
-            if (hit) return hit as T
-            const p = new Proxy(v as object, {
-                get: (t, k, r) => reactive(Reflect.get(t, k, r)),
-                set: (t, k, val, r) => {
-                    const value = val && typeof val === 'object' ? originals.get(val) ?? val : val
-                    const had = Object.prototype.hasOwnProperty.call(t, k), before = Reflect.get(t, k, r)
-                    const ok = Reflect.set(t, k, value, r)
-                    if (ok && (!had || !Object.is(before, value))) changed()
-                    return ok
-                },
-                deleteProperty: (t, k) => { const had = Object.prototype.hasOwnProperty.call(t, k), ok = Reflect.deleteProperty(t, k); if (ok && had) changed(); return ok },
-            })
-            proxies.set(v as object, p)
-            originals.set(p, v as object)
-            return p as T
-        }
-        this.state = reactive({ ...(state ? state.call({}) : {}) })
+        const { state, computed = {}, props = {}, methods = {}, actions = [] } = screen.options
+        this.dependencies = new Effect(() => { this.dirty = true; runtime.enqueue(this) }, true)
+        const initial = state?.call({})
+        this.state = initial && isReactive(initial) ? initial : reactive({ ...initial })
         this.page = manifest.paging?.start
         const inst = this
         // this：读写状态、读 computed、调用方法；this.player、this.close()
@@ -163,8 +145,7 @@ class Instance {
                 if (key in props) return inst.propValue(key)
                 if (key in inst.state) return inst.state[key]
                 if (key in computed) return computed[key].call(inst.ctx)
-                if (key in methods) return methods[key].bind(inst.ctx)
-                return undefined
+                return inst.method(key)
             },
             set(_, key, value) {
                 if (typeof key === 'symbol') return false
@@ -172,14 +153,23 @@ class Instance {
                 inst.state[key] = value
                 return true
             },
-            has(_, key) { return typeof key === 'string' && (key in props || key in inst.state || key in computed || key in methods) },
+            has(_, key) { return typeof key === 'string' && (key in props || key in inst.state || key in computed || key in methods || actions.includes(key)) },
         })
+    }
+
+    /** 只替换这次传入的字段。其他字段继续从原对象读取，保留响应式依赖。 */
+    bindProps(values: Record<string, unknown>, initial = false) {
+        const live = isReactive(values)
+        const source = initial || live ? values : { ...values }
+        const names = initial && live ? Object.keys(this.screen.options.props ?? {}) : Object.keys(values)
+        for (const name of names) this.propSources.set(name, source)
     }
 
     /** 一个 prop 的值：open() 传入的值，没有时取默认值 */
     propValue(name: string): unknown {
-        if (name in this.openProps) {
-            const v = this.openProps[name]
+        const source = this.propSources.get(name)
+        if (source && name in source) {
+            const v = source[name]
             return v instanceof Signal ? v.value : v
         }
         return _propDefault(this.screen.id, name, this.screen.options.props?.[name])
@@ -335,7 +325,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
     patch(screen: Screen, player: P, props: Record<string, unknown>, options?: { defer?: boolean }): boolean {
         const inst = this.instances.get(player.id)
         if (!inst || inst.closed || inst.screen !== screen) return false
-        inst.openProps = { ...inst.openProps, ...props }
+        inst.bindProps(props)
         if (!options?.defer) {
             inst.dirty = true
             this.enqueue(inst)
@@ -352,7 +342,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
         // 已有表单请求时保留原界面；按钮返回结果之后，可以直接打开另一个界面。
         if (current?.displayed) return
         const inst = new Instance(screen, manifest, player, this as unknown as ScreenRuntime)
-        inst.openProps = props
+        inst.bindProps(props, true)
         this.instances.set(player.id, inst)
         if (current) this.dispose(current)                    // 取消旧界面的自动重开，视角锁交给新界面
         if (inst.closed) return
@@ -465,7 +455,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
     private refresh(inst: Instance): void {
         if (inst.closed || inst.needsShow || !inst.displayed || !inst.dirty || inst.deferred) return
         // 保留原生客户端的开关状态。能原位更新的平台仍立即接收变更。
-        const interaction = (inst.screen.options.updates ?? (inst.manifest.local ? 'interaction' : 'auto')) === 'interaction'
+        const interaction = formUpdates(inst.screen, inst.manifest) === 'interaction'
         if (!inst.forceRefresh && interaction && !this.platform.patch) {
             inst.dirty = false
             return
@@ -561,7 +551,7 @@ export class ScreenRuntime<P extends ScreenPlayer = ScreenPlayer> {
             inst.focus = b.index
             if (b.method === '__close') { this.close(inst.screen, inst.player); return false }
             if (b.method === '__link' || b.method === '__back' || b.method === '__next' || b.method === '__prev') { this.navigate(inst, b); return true }
-            await inst.screen.options.methods?.[b.method]?.call(inst.ctx, ...b.args)
+            await inst.method(b.method)?.(...b.args)
         }
         if (inst.closed) return false
         await this.deliver(inst)                          // 方法中发出的事件：交给脚本处理完再重新打开（期间的更新合并为一次）

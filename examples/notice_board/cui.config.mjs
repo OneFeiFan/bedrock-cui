@@ -1,3 +1,4 @@
+// 两端普通页面。查看行程只切换本地显示，报名才提交 join。
 import { Page, Panel, defineConfig, defineUI, local } from 'bedrock-cui'
 import { backdrop, button, closeButton, switchButton, text } from '../vanilla.mjs'
 
@@ -39,6 +40,9 @@ export const notice = defineUI({
 })
 
 export default defineConfig({
-    namespace: 'notice_board', textures: ['../cui_toggle_test/vanilla'], screens: [notice], netease: { scriptDir: 'demo/client' },
+    namespace: 'notice_board',
+    screens: [notice],
+    netease: { scriptDir: 'demo/client' },
+    textures: ['../cui_toggle_test/vanilla'],
     preview: { viewport: [280, 160] },
 })

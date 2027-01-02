@@ -23,9 +23,9 @@ const card = new Panel().setSize(180, 82).add(new Image('textures/ui/dialog_back
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `gap` | `setGap()` | `number` | 子控件之间的间距（像素） |
-| `justify` | `setJustify()` | `Justify` | 主轴方向的分布方式 |
-| `align` | `setAlign()` | `Align` | 交叉轴方向的对齐方式 |
+| `gap` | `setGap(n: number)` | `number` | 子控件之间的间距（像素） |
+| `justify` | `setJustify(j: Justify)` | `Justify` | 主轴方向的分布方式 |
+| `align` | `setAlign(a: Align)` | `Align` | 交叉轴方向的对齐方式 |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

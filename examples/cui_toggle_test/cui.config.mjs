@@ -1,3 +1,4 @@
+// 国际版表单。九个页面共用一份配置，游戏入口见 scripts/index.js。
 import { defineConfig } from 'bedrock-cui'
 import book, { GLYPHS } from './ui/toggle-book.mjs'
 import responsive from './ui/responsive-demo.mjs'

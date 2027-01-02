@@ -1,6 +1,6 @@
-# 工作原理
+# 国际版表单的工作原理
 
-bedrock-cui 编写的界面，显示在 Minecraft 基岩版的「服务端表单」上。本节介绍原版的服务端表单，以及 bedrock-cui 怎样利用它。后续章节中的「界面」「界面 id」「页」都以本节的定义为准。
+国际版的普通页面通过服务端表单显示。本节介绍表单如何传递文字、图标和按钮序号。网易普通页面使用 [ModSDK 画布](netease.md)，真实槽位使用[原生容器](container.md)。
 
 ## 原版的服务端表单
 
@@ -102,6 +102,6 @@ shop.open(player)
 |---|---|---|
 | 资源包 | 贴图、界面定义（`ui/*.json`）等，由游戏客户端读取 | bedrock-cui 编译出的 JSON UI 文件、对 `ui/server_form.json` 的改写 |
 | 行为包 | 游戏逻辑，包括脚本（`scripts/`） | 打开表单的脚本；bedrock-cui 的脚本端运行时（处理点击、跳转与刷新）随脚本打包 |
-| 附加包（`.mcaddon`） | 资源包与行为包打包在一起 | 由 sapdon 构建与打包 |
+| 附加包（`.mcaddon`） | 资源包与行为包打包在一起 | 由 Sapdon 构建与打包 |
 
-每个包的清单（`manifest.json`）与 UUID 由 sapdon 生成，见[构建与打包](packaging.md)。
+每个包的清单（`manifest.json`）与 UUID 由 Sapdon 生成，见[构建与打包](packaging.md)。

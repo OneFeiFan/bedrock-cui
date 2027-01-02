@@ -114,7 +114,7 @@ export interface CompiledExpr {
 
 /**
  * 编译表达式。字符串字面量一律提升成变量（`$v0`）：JSON UI 表达式里的字符串字面量不能含单引号，
- * 提升后任意内容都安全（sapdon 的门控也是这样写的）。
+ * 提升后任意内容都安全（Sapdon 的门控也是这样写的）。
  */
 const keyOf = (n: ExprNode): string => JSON.stringify(n)
 

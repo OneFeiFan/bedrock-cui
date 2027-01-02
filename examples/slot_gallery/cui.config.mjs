@@ -1,3 +1,4 @@
+// 国际版对照包。这里登记点选表单，原版木桶的资源覆盖由 build.mjs 处理。
 import { Color, ContainerPage, Image, Label, SlotGrid, defineConfig } from 'bedrock-cui'
 import { picker } from '../native_container/picker.mjs'
 
@@ -31,6 +32,9 @@ export function sample() {
 
 export const form = picker(page, sample().cells)
 export default defineConfig({
-    namespace:'cui_slots', screens:[form], compact:true,
-    textures:['../cui_toggle_test/vanilla'], preview:{ viewport:[360, 225] },
+    namespace: 'cui_slots',
+    screens: [form],
+    compact: true,
+    textures: ['../cui_toggle_test/vanilla'],
+    preview: { viewport: [360, 225] },
 })

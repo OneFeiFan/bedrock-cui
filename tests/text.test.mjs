@@ -1,7 +1,13 @@
 // 富文本（基岩版 § 格式码）与长文本：解析、测宽、预折行、分页
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Anchor, parseRich, richWidth, textWidth, wrapText, paginate, autoSpace, styleCodes, Paragraph, Panel, Label, compileNamespace, finalize, layout, findBox, NO_LINE_START, NO_LINE_END } from '../dist/index.js'
+import { Anchor, textWidth, wrapText, paginate, autoSpace, Paragraph, Panel, Label, withMetricsProfile, measureText, Length } from 'bedrock-cui'
+import { form } from 'bedrock-cui/internal'
+import { parseRich, richWidth, styleCodes, NO_LINE_START, NO_LINE_END, softWrapText, wrapDetailed } from '../dist/font/rich.js'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
+import { layout, findBox } from '../dist/layout/engine.js'
+import { charWidth, usesUnifont } from '../dist/font/metrics.js'
 
 const plain = (s) => s.replace(/§./g, '')
 
@@ -14,7 +20,6 @@ test('基岩版语义：换颜色不清掉粗体 / 斜体，§r 全部重置；�
 })
 
 test('测宽（真机字宽标尺校准）：纯 ASCII 用 Minecraft 字体；含非 ASCII 的整段用 Unifont（连英文一起）；粗体 +1 / +0.5', async () => {
-    const { charWidth, usesUnifont } = await import('../dist/index.js')
     // 纯 ASCII：Minecraft 字体
     assert.deepEqual(['i', 'l', 't', 'f', 'a', 'W', '0', '@', ' '].map((c) => charWidth(c, false)), [2, 3, 4, 5, 6, 6, 6, 6, 4])
     assert.equal(textWidth('a a a a a a'), 56)
@@ -73,7 +78,6 @@ test('Paragraph hard 模式：CUI 排好每一行写进文字（显式换行）�
 })
 
 test('Paragraph soft 模式（缺省）：文字不写换行、交给游戏；lines = 按当前字宽档案模拟的游戏折行；排版高度按模拟的行数', async () => {
-    const { withMetricsProfile } = await import('../dist/index.js')
     const p = new Paragraph('§2背包里一共 11 种物品，其中钻石有 0 个，每 2 个钻石加 1 根木棍可以合成 1 把钻石剑。', 110).setName('p').setAnchor(Anchor.TOP_LEFT)
     assert.equal(p.wrap, 'soft')
     assert.ok(!p.props.text.includes('\n'), '不写换行')
@@ -87,7 +91,6 @@ test('Paragraph soft 模式（缺省）：文字不写换行、交给游戏；li
 })
 
 test('软换行与游戏折行模拟（真机 1.28.0）：不换行空格判断宽度按 9、画 4——PC 与安卓的 C 段逐字一致；auto 择优后两个平台都没有标点或空格落在行首', async () => {
-    const { measureText, withMetricsProfile, softWrapText } = await import('../dist/index.js')
     const show = (l) => l.replace(/§./g, '').replace(/\u00A0/g, '⍽')
     const C = '§2背包里一共 11 种物品，其中钻石有 0 个，每 2 个钻石加 1 根木棍可以合成 1 把钻石剑。'.replace(/ /g, '\u00A0')
     assert.deepEqual(measureText(C, 1, 110).lines.map(show), ['背包里一共⍽11⍽种物品，其中', '钻石有⍽0⍽个，每⍽2⍽个钻', '石加⍽1⍽根木棍可以合成⍽1', '⍽把钻石剑。'], 'PC 真机')
@@ -117,7 +120,6 @@ test('格式码与自动留空 / 行首空白：§9 的 9 不算英文；行首�
 })
 
 test('分页孤行控制：标题不落在页底（挪到下一页和正文在一起）；页末不留空行', async () => {
-    const { wrapDetailed } = await import('../dist/index.js')
     const text = ['§6第一章§r', '正文'.repeat(40), '', '§6第二章§r', '第二章的正文'.repeat(20)].join('\n')
     const { starts } = wrapDetailed(text, 110)
     assert.ok(starts.has(0))
@@ -133,7 +135,6 @@ test('分页孤行控制：标题不落在页底（挪到下一页和正文在�
 })
 
 test('游戏折行（真机 1.20.1 / 1.23.0）：只在空格处换行；单词一整行放得下就整个移到下一行，放不下就从当前行剩下的地方逐字往下排', async () => {
-    const { measureText } = await import('../dist/index.js')
     const cases = [
         ['§8页首有一张 1 层紫色小图抢先出现（1.22.0 的 G 没有它，被盖住）。', ['页首有一张 1', '层紫色小图抢先出现（1.22.0 的', 'G 没有它，被盖住）。']],
         ['§8青色贴图在 0 层第一次出现时，0 层的文字已经出现过了：青色这一批后画。', ['青色贴图在 0', '层第一次出现时，0 层的文字已', '经出现过了：青色这一批后画。']],
@@ -143,7 +144,6 @@ test('游戏折行（真机 1.20.1 / 1.23.0）：只在空格处换行；单词�
 })
 
 test('静态检查 engine-wrap-short-line：交给游戏折行的静态文字折出过短的行（游戏只在空格处换行，真机 1.23.0）；Paragraph、运行期文字、折得好的文字不报', async () => {
-    const { compileNamespace, Label, Panel, Paragraph, Length, form } = { ...(await import('../dist/index.js')), ...(await import('../dist/internal.js')) }
     const text = '页首有一张 1 层紫色小图抢先出现（1.22.0 的 G 没有它，被盖住）。'
     const rule = (...items) => compileNamespace('t', { root: new Panel().setSize(200, 200).add(...items) }).issues
         .filter((i) => i.rule === 'engine-wrap-short-line').map((i) => i.path.split('/').pop())
@@ -165,7 +165,6 @@ test('autoSpace：只在汉字与英文 / 数字之间留空，全角标点前�
 })
 
 test('预折行：每行用满宽度；行首不能放的标点放不下时把上一个字一起推到下一行（不再每行预留 8 像素）；每行都不超宽', async () => {
-    const { wrapText, textWidth } = await import('../dist/index.js')
     const han = '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子丑寅卯'
     const lines = wrapText(han, 105)
     assert.equal(lines[0], '一二三四五六七八九十甲乙', '12 个汉字 = 102 ≤ 105（先前目标宽 97，只放 11 个）')
@@ -180,7 +179,6 @@ test('预折行：每行用满宽度；行首不能放的标点放不下时把�
 })
 
 test('预折行：「×3」「diamond_sword」「1.22.0」这类连续的非汉字字符是一个单词，不拆开（先前「×3」被拆成「×」/「3」两行）', async () => {
-    const { wrapText } = await import('../dist/index.js')
     const sample = '§8diamond_sword §0×1§8、§8diamond §0×3§8、§8stick §0×12§8、§8oak_planks §0×64'
     for (const w of [80, 90, 100, 110, 120]) {
         const lines = wrapText(sample, w).map((l) => l.replace(/§./g, ''))
@@ -190,7 +188,6 @@ test('预折行：「×3」「diamond_sword」「1.22.0」这类连续的非汉�
 })
 
 test('安卓字宽档案（真机 1.28.0，小米 14）：汉字与全角标点 9、粗体每字加 1——「折行对比」页游戏折行的 8 行逐行一致', async () => {
-    const { measureText, withMetricsProfile } = await import('../dist/index.js')
     const SAMPLE = '§2绿色开头的一段文字会跨过好几行，看看§c红色§2在引擎自动折行后会不会延续。英文 Minecraft Bedrock 不应被拆开，标点「引号」、句号。逗号，都要看位置。§l粗体也要延续到下一行吗？§r最后恢复普通。'
     assert.deepEqual(withMetricsProfile('android', () => measureText(SAMPLE, 1, 110).lines.map((l) => l.replace(/§./g, ''))),
         ['绿色开头的一段文字会跨过', '好几行，看看红色在引擎自', '动折行后会不会延续。英文', 'Minecraft Bedrock 不应被拆', '开，标点「引号」、句号。', '逗号，都要看位置。粗体', '也要延续到下一行吗？最后', '恢复普通。'])

@@ -85,8 +85,8 @@ const rewards = defineUI({
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `dims` | `setDims()` | `[number, number]` | [列, 行]，含自动排出的行数 |
-| `gap` | `setGap()` | `[number, number]` | 列间距、行间距（像素） |
+| `dims` | `setDims(columns: number, rows?: number)` | `[number, number]` | [列, 行]，含自动排出的行数 |
+| `gap` | `setGap(x: number, y = x)` | `[number, number]` | 列间距、行间距（像素） |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

@@ -31,13 +31,13 @@ const cooldown = defineUI({
 <!-- api: ProgressBar -->
 **创建**
 
-- `new ProgressBar(readonly value: T, max?: number | Expr)`
+- `new ProgressBar(value: T, max?: number | Expr)`
 
 **属性**
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `seconds` | — | `number` | 动画总时长（秒，取自计时器的初始值） |
+| `seconds` | 只读 | `number` | 动画总时长（秒，取自计时器的初始值） |
 
 **方法**
 

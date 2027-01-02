@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Anchor, Color, InlineIcon, Panel, Text, TextStyle, compileNamespace, finalize, findBox, layout, layoutInline, lineWidth, textWidth } from '../dist/index.js'
+import { Anchor, Color, icon, Panel, Text, TextStyle, textWidth, GlyphSheet, Label } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
+import { findBox, layout } from '../dist/layout/engine.js'
+import { layoutInline, lineWidth } from '../dist/components/richtext.js'
 
-const D = InlineIcon.of('textures/items/diamond')
-const K = InlineIcon.of('textures/items/stick')
-const BIG = InlineIcon.of('textures/items/diamond_sword', 16)
+const D = icon('textures/items/diamond')
+const K = icon('textures/items/stick')
+const BIG = icon('textures/items/diamond_sword', 16)
 
 test('行内排版：图标参与折行（宽 = 边长 + 1）；每行不超宽；逗号不在行首（避头）', () => {
     assert.deepEqual([D.advance, BIG.advance], [9, 17])
@@ -59,7 +63,6 @@ test('排版引擎：图标紧跟在文字后面；有 16 高图标的行加高�
 })
 
 test('运行期文字：Label.setLineSpacing → line_padding；行距 ≥ 6 时 emoji 字形图标不算压行；行内图标写进普通 Label → 报错', async () => {
-    const { GlyphSheet, Label } = await import('../dist/index.js')
     const big = new GlyphSheet('E6').icon('sword', 'textures/items/diamond_sword')
     const spaced = new Label(`第一行 ${big}\n第二行`).setName('spaced').setLineSpacing(6)
     const tight = new Label(`第一行 ${big}\n第二行`).setName('tight')

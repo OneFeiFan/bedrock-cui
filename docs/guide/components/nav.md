@@ -54,9 +54,9 @@ const bag = defineUI({
 | `default` | 只读 | `Panel` |  |
 | `hover` | 只读 | `Panel` |  |
 | `pressed` | 只读 | `Panel` |  |
-| `pressedName` | `setPressedName()` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
-| `template` | `setTemplate()` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
-| `focusPrecedence` | `setFocusPrecedence()` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
+| `pressedName` | `setPressedName(name: string)` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
+| `template` | `setTemplate(t: string)` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
+| `focusPrecedence` | `setFocusPrecedence(n: number)` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
 
 **方法**
 

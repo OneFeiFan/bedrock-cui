@@ -1,6 +1,6 @@
 # bedrock-cui/runtime
 
-在行为包脚本中使用的运行时。放入行为包的方式见指南「脚本端」。
+国际版行为包脚本使用的运行时。见[脚本接入](../runtime.md)。
 
 本页由 `scripts/gen-api-reference.mjs` 生成并与源码核对。详细用法见指南中的相关章节。
 

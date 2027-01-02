@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, Close, Label, Page, defineUI, signal } from '../dist/index.js'
+import { Button, Close, Label, Page, defineUI, local, signal } from 'bedrock-cui'
 import { runScreenInBrowser } from '../dist/web/index.js'
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -28,7 +28,7 @@ function preview(options = {}) {
         await tick(); await tick()
     }
     const closes = () => logs.filter(message => message === '界面已关闭')
-    return { runner, click, closes, shows, nextShow: () => new Promise(resolve => { nextShow = resolve }) }
+    return { runner, click, closes, shows, logs, nextShow: () => new Promise(resolve => { nextShow = resolve }) }
 }
 
 test('nextTick 在预览更新后的动画帧运行，停止预览取消待执行的回调', async t => {
@@ -106,4 +106,26 @@ test('预览样例传给运行时，未指定字段取默认值', t => {
     })
     t.after(() => runner.stop())
     assert.deepEqual(formButtons.value, ['@p0|样例', '@p1|2'])
+})
+
+test('原位更新只解释一次表单策略，共用动作只记一次并指出两端接收位置', async t => {
+    for (const updates of [undefined, 'auto']) {
+        const { runner, click, logs } = preview({
+            state: undefined, computed: undefined, methods: undefined, updates,
+            props: { title: String }, actions: ['pick'],
+            page: ({ title, pick }) => new Page().add(new Label(title),
+                new Button().onClick(local(false).toggle), new Button().onClick(pick, 4)),
+        })
+        t.after(() => runner.stop())
+        for (const title of ['a', 'b']) {
+            assert.ok(runner.patch({ title }))
+            await tick()
+        }
+        const hints = logs.filter(message => message.includes('原位更新'))
+        assert.equal(hints.length, 1)
+        assert.ok(hints[0].includes(updates ?? 'interaction'))
+        await click('pick')
+        assert.equal(logs.filter(message => message.includes('pick')).length, 1)
+        assert.match(logs.at(-1), /pick.*4.*screen\.on.*OnAction/)
+    }
 })

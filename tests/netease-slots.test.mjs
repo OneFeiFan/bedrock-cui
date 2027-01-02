@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { CuiApp } from 'bedrock-cui/node'
 import config from '../examples/form_slots/cui.config.mjs'
+import shared from '../examples/shared_page/cui.config.mjs'
 
 test('构建示例包，离线执行网易独立容器与表单的客户端和服务端调用', t => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cui-slots-'))
@@ -39,6 +40,9 @@ test('构建示例包，离线执行网易独立容器与表单的客户端和�
     fs.writeFileSync(path.join(bp, 'demo/client/tray.py'), python['demo/client/tray.py'])
     fs.copyFileSync('examples/form_slots/netease.py', path.join(bp, 'demo/client/netease.py'))
     fs.copyFileSync('examples/form_slots/transfer.py', path.join(bp, 'transfer.py'))
+    const materials = CuiApp.fromConfig(shared, 'examples/shared_page').compileNetease()
+    fs.writeFileSync(path.join(bp, 'demo/client/materials.py'), materials.python['demo/client/materials.py'])
+    fs.copyFileSync('examples/shared_page/MaterialPanel.py', path.join(bp, 'demo/client/MaterialPanel.py'))
     const result = execFileSync(process.platform === 'win32' ? 'python' : 'python3',
         ['-B', 'tests/netease_slots_mock.py', bp], { encoding:'utf8' })
     assert.match(result, /slots ok/)

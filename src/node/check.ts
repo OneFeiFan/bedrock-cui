@@ -36,7 +36,7 @@ export async function checkScripts(dir: string, options: { entry?: string, runti
                 fs.copyFileSync(dts, target)
             }
         }
-        // 入口：指定的文件，或 scripts/ 下的全部 .js（sapdon 打包后是 scripts/index.js；运行时目录本身不检查）
+        // 入口：指定的文件，或 scripts/ 下的全部 .js（Sapdon 打包后是 scripts/index.js；运行时目录本身不检查）
         const files: string[] = []
         const walk = (d: string) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) { if (p !== runtimeDir) walk(p) } else if (f.endsWith('.js')) files.push(p) } }
         if (options.entry) files.push(path.join(tmp, options.entry)); else walk(path.join(tmp, 'scripts'))
@@ -56,7 +56,7 @@ export async function checkScripts(dir: string, options: { entry?: string, runti
     }
 }
 
-/** 项目模式：原地检查 scripts/ 下的脚本（sapdon 打包之前的源码），模块从项目的 node_modules 解析 */
+/** 项目模式：原地检查 scripts/ 下的脚本（Sapdon 打包之前的源码），模块从项目的 node_modules 解析 */
 function checkProject(ts: typeof import('typescript'), root: string, entry?: string): string[] {
     const files: string[] = []
     const walk = (d: string) => { if (!fs.existsSync(d)) return; for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(f)) files.push(p) } }

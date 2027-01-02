@@ -1,6 +1,6 @@
 # Close
 
-`Close` 是关闭界面的按钮，外观的设置与 [`Button`](button.md) 相同。点击后界面关闭，逻辑的 `onClose()` 随之调用（见[逻辑](../logic.md#生命周期)）。
+`Close` 是关闭界面的按钮，外观的设置与 [`Button`](button.md) 相同。国际版表单关闭时会调用 `onClose()`（见[逻辑](../logic.md#生命周期)）。
 
 ```js preview=panel 200x80
 import { Anchor, Close, Color, Image, Label, Page, Size, Texture, defineUI } from 'bedrock-cui'
@@ -30,9 +30,9 @@ const panel = defineUI({
 | `default` | 只读 | `Panel` |  |
 | `hover` | 只读 | `Panel` |  |
 | `pressed` | 只读 | `Panel` |  |
-| `pressedName` | `setPressedName()` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
-| `template` | `setTemplate()` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
-| `focusPrecedence` | `setFocusPrecedence()` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
+| `pressedName` | `setPressedName(name: string)` | `string \| undefined` | 按下时发出的按钮事件（缺省 button.form_button_click） |
+| `template` | `setTemplate(t: string)` | `string \| undefined` | 继承的原版模板（缺省 common.button） |
+| `focusPrecedence` | `setFocusPrecedence(n: number)` | `number \| undefined` | 默认聚焦优先级（服务端重开表单、鼠标没动时，点击交给默认聚焦的控件） |
 
 **方法**
 

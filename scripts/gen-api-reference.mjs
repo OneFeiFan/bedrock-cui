@@ -1,5 +1,5 @@
 /**
- * 生成手册的 API 参考（docs/guide/reference/api-*.md）：读各入口模块的导出，取源码注释的第一句作说明。
+ * 生成手册的 API 参考（docs/guide/reference/api-*.md）：逐项核对手写说明与入口导出。
  *   node scripts/gen-api-reference.mjs
  * API 改动后重新运行一次，参考页与源码保持一致。
  */
@@ -15,10 +15,10 @@ const out = path.join(root, 'docs', 'guide', 'reference')
 
 /**
  * 参考页的条目与说明由人工整理（手册的笔调）；脚本核对：每个名称都必须是该模块的导出；
- * 模块新增的导出既没写进参考、也没列入 INTERNAL 时，报告出来——参考与源码不会脱节。
+ * 根入口和网易入口必须全部列入参考，工具模块允许排除仅供内部使用的实现。
  */
 const PAGES = [
-    { file: 'api-core.md', title: 'bedrock-cui', intro: '控件、组件、值类型、表达式、编译与静态检查、文字排版。', modules: [['bedrock-cui', 'src/index.ts', [
+    { file: 'api-core.md', title: 'bedrock-cui', intro: '写普通页面从 [defineUI](../screens.md) 开始，原生槽位见 [ContainerPage 与 SlotGrid](../components/slots.md)。数据变化后如何刷新见[本地交互和数据更新](../interaction.md)。', modules: [['bedrock-cui', 'src/index.ts', [
         ['控件', [
             ['Element', '所有控件的基类：名称、尺寸、位置、层级、显示条件，以及 add()、remove()、clone()、find()、set()。'],
             ['Panel', '容器，没有外观。子控件按各自的锚点与偏移定位。'],
@@ -61,7 +61,7 @@ const PAGES = [
             ['Text', '可插入行内图标的文字，由 bedrock-cui 排版。'],
         ]],
         ['图标', [
-            ['InlineIcon', '行内图标，用于 Text。'],
+
             ['icon', '在 Text 中插入物品、贴图或随页面数据切换的图标。'],
             ['GlyphSheet', '一张字形图（emoji 页 E2–F8），用于在运行期文字中显示图标。'],
             ['Glyph', 'GlyphSheet 中的一个图标，转换为字符串即其字符。'],
@@ -92,7 +92,7 @@ const PAGES = [
             ['Close', '关闭界面的按钮。在原生容器中使用引擎退出动作。'],
             ['PropSpec', '属性的完整声明支持 type、default、of、max。无需指定默认值时，String、Number、Boolean、Item 可以直接写在 props 中。'],
             ['Item', '用于声明物品属性，可传物品名、贴图路径、完整 idAux 或 { icon, text }。'],
-            ['MethodRef', '视图中方法的引用（从视图参数中解构得到），用于 button().onClick(方法, …参数)。'],
+            ['MethodRef', '视图中方法的引用（从视图参数中解构得到），用于 new Button().onClick(方法, …参数)。'],
             ['Screen', 'defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、patch(玩家, 部分属性)、nextTick(玩家, 回调)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。'],
         ]],
         ['计时显示', [
@@ -108,14 +108,14 @@ const PAGES = [
         ['表达式与响应式', [
             ['local', '在页面函数中创建客户端开关或单选组。'],
             ['LocalAction', '交给 Button.onClick 的本地动作。'],
+            ['ref', '读取已有 JSON UI 绑定，如原生页面代理提供的字段。需要目标界面提供数据源。'],
             ['toggleState', '某个开关是否选中的表达式。'],
             ['Expr', '表达式。编译为 JSON UI 的绑定，由游戏在运行时求值。'],
+            ['reactive', '让普通对象和数组支持响应式更新。把返回值交给 open 后，直接修改用到的字段，脚本按页面更新策略处理。'],
             ['signal', '创建一个信号。界面读取的信号变化时，脚本端和网页预览自动安排更新。'],
             ['Signal', '信号。'],
             ['batch', '合并一组信号写入，结束时通知订阅者。'],
             ['computed', '由读取到的信号计算派生值。'],
-        ]],
-        ['编译与检查', [
         ]],
         ['文字与字宽', [
             ['measureText', '模拟游戏的折行，返回各行、宽度与高度。'],
@@ -132,10 +132,11 @@ const PAGES = [
             ['LintIssue', '静态检查的一项结果：rule、level、path、message。'],
             ['TextureInfo', '贴图信息：size、nineslice、baseSize。'],
             ['MetricsProfile', "字宽档案：'pc' 或 'android'。"],
-            ['SoftWrapOptions', 'softWrapText() 的选项。'],
+
             ['WrapOptions', 'wrapText() 的选项。'],
             ['PaginateOptions', 'paginate() 的选项。'],
-            ['CuiConfig', '项目配置。'],
+            ['CuiConfig', '项目配置。screens 登记普通页面，containers 登记原生容器。'],
+            ['ContainerEntry', '直接传入页面时生成双端方块容器。限定单端时写 page 和 target，网易独立容器还要写 host 为 standalone。'],
             ['NeteaseOptions', '网易画布的 Python 包目录、模块名和携带版页面。'],
             ['CuiPreviewForm', '预览中某个界面的表单数据：title、text、buttons。'],
             ['CuiScreen', '配置中的一个界面：返回根控件的函数，或 { build, routed }。'],
@@ -151,10 +152,18 @@ const PAGES = [
             ['GlyphIconOptions', 'GlyphSheet.icon() 的选项。'],
         ]],
     ]]] },
-    { file: 'api-node.md', title: 'bedrock-cui/node', intro: '构建工具，只在 Node 中使用。', modules: [['bedrock-cui/node', 'src/node/index.ts', [
+    { file: 'api-netease.md', title: 'bedrock-cui/netease', intro: '编译网易普通画布。多页项目用 [CuiApp.compileNetease()](api-node.md)，真实槽位用 [原生容器](../container.md)。', modules: [['bedrock-cui/netease', 'src/netease/index.ts', [
+        ['单页编译', [
+            ['compileNeteaseScreen', '传入 defineUI 返回的页面，生成 JSON UI 和 Python 绑定。需要网易专用集合时可传命名空间和构建函数。见[网易 ModSDK 界面](../netease.md)。'],
+            ['NeteaseScreen', '单页编译结果，包括 json、python、screenDef、resourcePath 和 issues。'],
+            ['NeteaseBindings', '专用构建函数的参数。field 绑定数据，button 绑定动作，grid 创建原生集合网格。'],
+            ['NeteaseField', '按字段名和可选类型读取网易画布数据的函数。'],
+        ]],
+    ]]] },
+    { file: 'api-node.md', title: 'bedrock-cui/node', intro: '构建工具只在 Node.js 中使用。先按[项目配置与编译](../project.md)选择目标，已有项目可直接[接入 Sapdon](../sapdon.md)。', modules: [['bedrock-cui/node', 'src/node/index.ts', [
         ['构建', [
-            ['useSapdon', '按项目配置接入 sapdon 的构建（在 sapdon 项目的入口文件中调用）。'],
-            ['CuiApp', 'fromConfig() 读取项目配置，compile() 编译国际版表单，compileNetease() 编译网易画布，useSapdon() 接入 sapdon 构建。'],
+            ['useSapdon', '按项目配置接入 Sapdon 的构建（在 Sapdon 项目的入口文件中调用）。'],
+            ['CuiApp', 'fromConfig() 读取项目配置，compile() 和 compileNetease() 分别生成两端的普通页面和原生容器资源。compileContainers(target) 只生成容器，useSapdon() 接入 Sapdon 构建。'],
             ['checkScripts', '对行为包中的脚本做类型检查，返回错误信息。'],
         ]],
         ['资源', [
@@ -162,12 +171,13 @@ const PAGES = [
         ]],
         ['类型', [
             ['CuiCompiled', 'CuiApp.compile() 的结果。'],
+            ['ContainerBundle', 'compileContainers(target) 的结果。files 与 textures 合并资源，blocks 和 standalone 按页面 id 保存方块配置、可选服务端模块与独立容器信息。'],
             ['NeteaseBundle', 'CuiApp.compileNetease() 返回的界面、Python 绑定与贴图。'],
             ['NeteaseOptions', '网易画布的 Python 包目录、模块名和携带版页面。'],
-            ['SapdonCore', 'useSapdon() 所需的 sapdon 模块成员。'],
+            ['SapdonCore', 'useSapdon() 所需的 Sapdon 模块成员。'],
         ]],
     ]]] },
-    { file: 'api-runtime.md', title: 'bedrock-cui/runtime', intro: '在行为包脚本中使用的运行时。放入行为包的方式见指南「脚本端」。', modules: [
+    { file: 'api-runtime.md', title: 'bedrock-cui/runtime', intro: '国际版行为包脚本使用的运行时。见[脚本接入](../runtime.md)。', modules: [
         ['bedrock-cui/runtime', 'src/runtime/index.ts', [
             ['文字', [
                 ['softWrap', '软换行：返回交给游戏折行的文字。结果缓存。'],
@@ -184,7 +194,7 @@ const PAGES = [
             ['类型', [['SoftWrapOptions', 'softWrap() 的选项。'], ['WrapOptions', 'preWrap() 的选项。'], ['MetricsProfile', "字宽档案：'pc' 或 'android'。"]]],
         ]],
     ] },
-    { file: 'api-web.md', title: 'bedrock-cui/web', intro: '浏览器预览。', modules: [['bedrock-cui/web', 'src/web/index.ts', [
+    { file: 'api-web.md', title: 'bedrock-cui/web', intro: '把页面放进自己的网页，见[嵌入预览](../preview.md#在网页中嵌入预览)。', modules: [['bedrock-cui/web', 'src/web/index.ts', [
         ['预览', [
             ['mountPreview', '在网页元素中按游戏的规则绘制界面。'],
             ['runScreenInBrowser', '在浏览器中运行界面文件的逻辑（bedrock-cui dev 与手册网站的预览共用）：点击 → 方法 → 重新显示；游戏 API 为模拟对象。'],
@@ -192,7 +202,7 @@ const PAGES = [
         ]],
         ['类型', [['PreviewOptions', 'mountPreview() 的选项。'], ['PreviewTexture', '预览使用的贴图：地址与贴图信息。'], ['Preview', 'mountPreview() 的返回值。用 inspectAt(x, y) 检查控件，用 resetToggles() 和 resetDrags() 重置状态，卸载时调用 dispose()。']]],
     ]]] },
-    { file: 'api-dom.md', title: 'bedrock-cui/dom', intro: '网页输出：将组件树渲染为 HTML。', modules: [['bedrock-cui/dom', 'src/dom/index.ts', [
+    { file: 'api-dom.md', title: 'bedrock-cui/dom', intro: '将组件树渲染为静态 HTML，见[生成普通网页](../web-output.md)。', modules: [['bedrock-cui/dom', 'src/dom/index.ts', [
         ['渲染', [
             ['renderHtml', '将组件树渲染为 HTML 字符串。'],
         ]],
@@ -204,22 +214,13 @@ const PAGES = [
     ]]] },
 ]
 
-/** 内部实现：不写进参考 */
-const INTERNAL = new Set([
-    // 底层 API：CUI 内部使用（界面文件的 props 与 button() 代替它们），不出现在手册中
-    'sampleAnims', 'AnimSample', 'DataKind','BEDROCK_COLORS', 'Effect', 'Flex', 'GLYPH_HEIGHT', 'GLYPH_TOP', 'NBSP_BREAK_WIDTH', 'NO_LINE_END', 'NO_LINE_START', 'PLAIN', 'SCROLLBAR',
-    'activeEffect', 'applyCode', 'asBool', 'batchKey', 'boldExtra', 'buttonPayload', 'charWidth', 'compileExpr', 'drawOrder', 'evalExpr', 'evalOffset', 'evalTerms', 'finalize',
-    'findBox', 'intersect', 'isAscii', 'isExpr', 'isWide', 'layout', 'layoutInline', 'lineWidth', 'lintLayout', 'lit', 'parseRich', 'parseSize', 'ref', 'registerGlyphWidth', 'richWidth',
-    'stripFormat', 'styleCodes', 'unifontWidth', 'unregisterGlyph', 'usesChildren', 'usesSelf', 'usesUnifont', 'variable', 'walk', 'wrapDetailed',
-    'buttonTextOf', 'buttonIconOf', 'PropRef', 'propIndices', '_setScreenRuntime', 'SOLID_TEXTURE', 'hasRefs',
-    'decodePng', 'downscaleIcon', 'encodePng', 'inkOf', 'pngSize', 'runtimeFiles', 'drawText', 'PixelFonts',
-    // 排版、编译与表达式内部的数据结构
-    'SizeJson', 'AnchorName', 'Dyn', 'RGB', 'Intrinsic', 'RNode', 'Source', 'Op', 'ExprNode', 'Value', 'CompiledExpr', 'EvalEnv', 'TextureMeta', 'RunStyle', 'Run',
-    'Unit', 'Term', 'SizeSpec', 'UnitContext', 'Rect', 'Edges', 'Scope', 'LayoutEnv', 'Box', 'CompileOptions', 'CompileResult', 'ServerFormFiles', 'TextPiece',
-    'LayoutOptions',
-    'TextOptions',
-    // 开发者用不到的底层（2026-11 手册审计：手册只写开发者用得上的内容）
-    'screenOf', 'compileNamespace', 'lint', 'escapeText', 'effect', 'softWrapText', 'NBSP', 'LINE_HEIGHT', 'getMetricsProfile', 'ServerArrowRoute', 'PropItem', 'PropSlot', 'LintOptions', 'textureInfoFrom', 'renderGlyphSheet', 'mountDevtools', 'loadPixelFonts', 'cssLength', 'formatCodesToHtml'])
+// 仅工具模块可省略辅助函数。根入口与网易画布入口不设例外。
+const OMIT = new Map([
+    ['bedrock-cui/node', new Set(['decodePng', 'downscaleIcon', 'encodePng', 'inkOf', 'pngSize', 'runtimeFiles', 'textureInfoFrom', 'renderGlyphSheet'])],
+    ['bedrock-cui/runtime', new Set(['softWrapText'])],
+    ['bedrock-cui/web', new Set(['drawText', 'PixelFonts', 'mountDevtools', 'loadPixelFonts'])],
+    ['bedrock-cui/dom', new Set(['cssLength', 'formatCodesToHtml'])],
+])
 
 const files = PAGES.flatMap((p) => p.modules.map(([, f]) => path.join(root, f)))
 const program = ts.createProgram(files, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, skipLibCheck: true })
@@ -235,22 +236,25 @@ for (const page of PAGES) {
     let md = `# ${page.title}\n\n${page.intro}\n\n本页由 \`scripts/gen-api-reference.mjs\` 生成并与源码核对。详细用法见指南中的相关章节。\n`
     for (const [name, file, sections] of page.modules) {
         const sf = program.getSourceFile(path.join(root, file))
-        const exported = new Map(checker.getExportsOfModule(checker.getSymbolAtLocation(sf)).map((e) => [e.name, e.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(e) : e]))
+        const exported = new Map(checker.getExportsOfModule(checker.getSymbolAtLocation(sf)).map(e => [e.name, e]))
         if (page.modules.length > 1) md += `\n## ${name}\n`
         const documented = new Set()
         for (const [title, entries] of sections) {
             md += `\n${page.modules.length > 1 ? '###' : '##'} ${title}\n\n| 名称 | 种类 | 说明 |\n|---|---|---|\n`
             for (const [n, text] of entries) {
-                const sym = exported.get(n)
-                if (!sym) { console.error(`✗ ${name} 没有导出 ${n}`); problems++; continue }
+                const symbol = exported.get(n)
+                if (!symbol) { console.error(`✗ ${name} 没有导出 ${n}`); problems++; continue }
+                if (documented.has(n)) { console.error(`✗ ${name} 的参考重复列出 ${n}`); problems++ }
                 documented.add(n)
-                md += `| \`${n}\` | ${KIND.find(([f]) => sym.flags & f)?.[1] ?? '—'} | ${text.replace(/\|/g, '\\|')} |\n`
+                const sym = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+                const typeOnly = symbol.declarations?.some(d => ts.isExportSpecifier(d) && (d.isTypeOnly || d.parent.parent.isTypeOnly))
+                const kind = typeOnly && (sym.flags & ts.SymbolFlags.Value) ? '仅类型' : KIND.find(([f]) => sym.flags & f)?.[1] ?? '—'
+                md += `| \`${n}\` | ${kind} | ${text.replace(/\|/g, '\\|')} |\n`
             }
         }
-        for (const n of exported.keys()) if (!documented.has(n) && !INTERNAL.has(n) && !n.startsWith('_')) {
-            const sym = exported.get(n)
-            if (sym.getJsDocTags(checker).some((t) => t.name === 'deprecated')) continue
-            console.warn(`· ${name} 的导出 ${n} 既不在参考里、也没标为内部`)
+        for (const n of exported.keys()) if (!documented.has(n) && !OMIT.get(name)?.has(n)) {
+            console.error(`✗ ${name} 的导出 ${n} 缺少参考说明`)
+            problems++
         }
     }
     fs.writeFileSync(path.join(out, page.file), md)

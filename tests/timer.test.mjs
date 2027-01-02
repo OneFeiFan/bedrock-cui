@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Color, Label, Panel, ProgressBar, Timer, compileNamespace, Button, Close, defineUI } from '../dist/index.js'
+import { Color, Label, Panel, ProgressBar, Timer, Button, Close, defineUI } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
 import { CuiApp } from '../dist/node/index.js'
 import { ScreenRuntime } from '../dist/runtime/screenRuntime.js'
 

@@ -3,7 +3,7 @@
  * 翻页、定时器照常工作；发出的事件、聊天消息与游戏 API 的调用写进日志（浏览器中没有游戏）。
  */
 import type { Signal } from '../core/reactivity.js'
-import { _bindPreview, type Screen, type ScreenManifest } from '../core/screen.js'
+import { _bindPreview, formUpdates, type Screen, type ScreenManifest } from '../core/screen.js'
 import type { ServerPaging } from '../core/serverPagesShared.js'
 import { batch } from '../core/reactivity.js'
 import { ScreenRuntime } from '../runtime/screenRuntime.js'
@@ -40,6 +40,7 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
     const real = { id: 'preview', name: '玩家', sendMessage: (m: unknown) => o.log(`聊天栏：${String(m)}`) } as Record<string, unknown>
     const fake = mock('player', o.log)
     const player = new Proxy(real, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : fake[k as string]) }) as { id: string }
+    let explainedPatch = false
     const rt: ScreenRuntime = new ScreenRuntime({
         show(_, spec) {
             batch(() => {
@@ -52,6 +53,12 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
         },
         patch(_, changes, length) {
             if (!pending) return false
+            if (!explainedPatch) {
+                explainedPatch = true
+                o.log(formUpdates(screen, o.manifest) === 'interaction'
+                    ? '预览已原位更新。国际版使用 interaction，后台变化会等到提交或显式刷新时显示。'
+                    : '预览已原位更新。国际版使用 auto，后台变化影响显示时会替换表单。')
+            }
             const texts = o.formButtons.value.slice(0, length), icons = o.formButtonIcons.value.slice(0, length)
             for (const b of changes) {
                 texts[b.index] = b.text
@@ -83,7 +90,11 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
         interval: (fn, ticks) => { const h = setInterval(fn, ticks * 50); return () => clearInterval(h) },
         timeout: (fn, ticks) => { const h = setTimeout(fn, ticks * 50); return () => clearTimeout(h) },
         warn: message => o.log(message),
-        emitted: (_, event, args) => o.log(`发出事件「${event}」（${args.map(String).join('，')}）：游戏中交给脚本的 on('${event}') 处理`),
+        emitted: (_, event, args) => {
+            const shared = screen.options.actions?.includes(event)
+            const call = `${event}(${args.map(String).join(', ')})`
+            o.log(`发出事件 ${call}。国际版交给 screen.on('${event}')` + (shared ? '，网易画布交给 OnAction' : ''))
+        },
         mc: mock('mc', o.log),
     })
     rt.register({ [screen.id]: o.paging ? { ...o.manifest, paging: o.paging } : o.manifest })
@@ -96,7 +107,11 @@ export function runScreenInBrowser(screen: Screen, o: ScreenPreviewOptions): { c
             const r = pending; pending = undefined
             const b = o.manifest.buttons.find(button => button.index === index)
             const nav: Record<string, string> = { __close: '关闭界面', __back: '返回上一页', __next: '下一页', __prev: '上一页' }
-            if (b) o.log(b.method === '__link' ? `点击了跳转：到「${String(b.args[0])}」` : nav[b.method] ? `点击了按钮：${nav[b.method]}` : `点击了按钮：调用 ${b.method}(${b.args.map((a) => JSON.stringify(a)).join(', ')})`)
+            if (b && !screen.options.actions?.includes(b.method)) {
+                if (b.method === '__link') o.log(`点击了跳转：到「${String(b.args[0])}」`)
+                else if (nav[b.method]) o.log(`点击了按钮：${nav[b.method]}`)
+                else o.log(`点击了按钮：调用 ${b.method}(${b.args.map(a => JSON.stringify(a)).join(', ')})`)
+            }
             r({ canceled: false, selection: index })
             return true
         },

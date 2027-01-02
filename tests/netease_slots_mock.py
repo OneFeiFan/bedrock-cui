@@ -264,4 +264,18 @@ for i, expected in [(1, -1), (0, 0), (0, -1), (0, 0), (1, -1), (1, 1), (0, -1), 
     if i == 1 and 'cells' in patch:
         assert state['cells'][0] is None and state['cells'][1]['text'] == '3'
 assert state['cells'] == _DEFAULTS['cells'] and not sent
+
+from demo.client.MaterialPanel import MaterialPanel
+
+panel = MaterialPanel('demo', 'materials', {})
+panel.Create()
+assert panel._cui_value('amount', None) == 2
+assert panel._cui_value('capacity', None) == 4
+assert panel._cui_value('cells', 1) is None
+panel._press_1({})
+assert panel._cui_value('title', None) == '槽号 1'
+panel.show_cells([None, {'text': '4', 'icon': 'minecraft:chest'}])
+assert panel._cui_value('amount', None) == 1
+assert panel._cui_value('cells', 1)['text'] == '4'
+assert panel._cui_value('title', None) == '槽号 1'
 print('slots ok')

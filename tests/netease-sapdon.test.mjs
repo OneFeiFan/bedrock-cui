@@ -80,7 +80,7 @@ test('缺少解析器、槽号不一致、越界或重名均拒绝输出', () =>
     assert.throws(() => app.compileNetease({ ...options, moduleName: () => 'same' }), /重名/)
 })
 
-test('同页 pocket 共用 props 和动作，独立入口、配置和 SAPDon 输出一致', () => {
+test('同页 pocket 共用 props 和动作，独立入口、配置和 Sapdon 输出一致', () => {
     const classic = page(), touch = page('sample', 28)
     const dual = defineUI({ id: classic.id, actions: ['pick'], page: classic.options.page, pocket: touch.options.page })
     const direct = compileNeteaseScreen(dual)
@@ -115,4 +115,56 @@ test('按属性名匹配绑定，允许声明顺序不同，拒绝缺少的图�
     assert.equal(compileNeteaseScreen(classic, { pocket: reversed }).python, compileNeteaseScreen(classic).python)
     const withIcon = screen(props, ({ title }) => new Page().add(new Image(title.icon).setSize(12, 12)))
     assert.throws(() => compileNeteaseScreen(withIcon, { pocket: reversed }), /字段绑定不一致.*prop_icon_single_title.*携带版 缺少/)
+})
+
+test('登记和网易提交不经过国际版构建，编译次序不改变两端文件', () => {
+    const calls = []
+    const layout = profile => ({ pick }) => {
+        calls.push(profile)
+        return new Page().add(new Button().onClick(pick, 2).setSize(16, 16))
+    }
+    const sample = defineUI({ id: 'cui_ui:only', actions: ['pick'], page: layout('classic'), pocket: layout('pocket') })
+    const config = { namespace: 'only', screens: [sample], netease: { scriptDir: 'demo' } }
+    const app = CuiApp.fromConfig(config)
+    const { api, submit } = fixture()
+    useSapdon(config, api)
+    assert.deepEqual(calls, [])
+    submit()
+    assert.deepEqual(calls.splice(0), ['classic', 'pocket'])
+    const canvas = app.compileNetease()
+    assert.deepEqual(calls.splice(0), ['classic', 'pocket'])
+    const form = app.compile()
+    assert.deepEqual(calls.splice(0), ['classic'])
+    assert.deepEqual(app.compileNetease(), canvas)
+    assert.deepEqual(app.compile(), form)
+    assert.deepEqual(calls, ['classic', 'pocket', 'classic'])
+})
+
+test('网易检查 JS 字段时不运行 state、computed 或页面函数', () => {
+    const fail = () => assert.fail('不应执行国际版代码')
+    for (const [field, extra] of [['state', { state: fail }], ['computed.total', { computed: { total: fail } }],
+        ['methods.run', { methods: { run: fail } }], ['onOpen', { onOpen: fail }]]) {
+        const sample = defineUI({ id: 'cui_ui:machine', page: fail, ...extra })
+        const app = new CuiApp('demo').addScreen(sample)
+        assert.throws(() => app.compileNetease({ scriptDir: 'demo' }), error =>
+            ['cui_ui:machine', '网易', field, 'props', 'actions'].every(word => error.message.includes(word)))
+    }
+    const app = CuiApp.fromConfig({ namespace: 'demo', screens: { 'cui_ui:raw': fail } })
+    assert.throws(() => app.compileNetease({ scriptDir: 'demo' }), /defineUI/)
+})
+
+test('网易纯容器项目可省略 Python 目录，遇到已登记的独立界面时不部分写入', async () => {
+    const { page } = await import('../examples/native_container/page.mjs')
+    const config = { namespace:'lab', containers:[page, { page, target:'netease', host:'standalone' }], netease:{} }
+    const { api, submit } = fixture()
+    useSapdon(config, api)
+    const { files } = submit()
+    assert.ok(files.some(f => f.name === 'cui_container_' + page.id))
+    assert.ok(files.some(f => f.name === 'cui_ui_container_' + page.id))
+    assert.ok(!files.some(f => f.ext === 'py'))
+    const collision = fixture()
+    collision.entries.push({root:'resource', path:'ui/', name:'cui_ui_container_' + page.id})
+    useSapdon(config, collision.api)
+    assert.throws(collision.submit, /已经登记/)
+    assert.equal(collision.entries.length, 2)
 })

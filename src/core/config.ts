@@ -1,5 +1,5 @@
 /**
- * 项目配置（cui.config.mjs）：bedrock-cui dev（预览）、useSapdon()（嵌入 sapdon 构建）共用的唯一依据。
+ * 项目配置（cui.config.mjs）：bedrock-cui dev（预览）、useSapdon()（嵌入 Sapdon 构建）共用的唯一依据。
  * 只依赖 bedrock-cui 本身，浏览器里也能加载。
  *
  *   import { defineConfig } from 'bedrock-cui'
@@ -12,6 +12,7 @@
  */
 import type { Element } from './element.js'
 import type { GlyphSheet } from './glyphs.js'
+import type { ContainerPage, ContainerTarget } from '../mc/container.js'
 import type { Screen } from './screen.js'
 
 /** 一个界面：返回根控件的函数，或 { build, routed }（routed：路由方式，见手册「服务端表单」） */
@@ -35,18 +36,26 @@ export interface CuiPreviewForm {
 
 /** 指定后，useSapdon 输出网易画布和客户端绑定，目录相对于行为包。 */
 export interface NeteaseOptions {
-    scriptDir: string
+    /** 普通画布必填。仅含原生容器时可用 netease: {} 选择网易构建。 */
+    scriptDir?: string
     /** Python 模块名，不带 .py。缺省取界面命名空间。 */
     moduleName?: (screen: Screen) => string
     /** 可选的携带版布局，与 screens 通过同一 id 对应。 */
     pocket?: readonly Screen[]
 }
 
+/** 直接登记页面时生成两端方块容器。独立容器须明确指定网易目标。 */
+export type ContainerEntry = ContainerPage
+    | { page: ContainerPage, target: ContainerTarget, host?: 'block' }
+    | { page: ContainerPage, target: 'netease', host: 'standalone' }
+
 export interface CuiConfig {
     /** 界面文件的命名空间（ui/<namespace>.json） */
     namespace: string
     /** 界面：defineUI 定义的界面对象的数组；或「界面 id → 返回根控件的函数」（需要路由方式时写成 { build, routed: true }） */
-    screens: Screen[] | Record<string, CuiScreen | Screen>
+    screens?: Screen[] | Record<string, CuiScreen | Screen>
+    /** 原生容器。一个资源包的多个页面由 CUI 合并路由。 */
+    containers?: readonly ContainerEntry[]
     netease?: NeteaseOptions
     /** 国际版让相同的控件定义和表单网格外框共用模板，默认关闭。 */
     compact?: boolean

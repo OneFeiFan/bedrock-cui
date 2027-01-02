@@ -1,5 +1,5 @@
 /**
- * CuiApp：把界面挂到服务端表单、导出翻页路由、生成字形图，并接入 sapdon 的构建（清单、UUID、打包由 sapdon 负责）。
+ * CuiApp：把界面挂到服务端表单、导出翻页路由、生成字形图，并接入 Sapdon 的构建（清单、UUID、打包由 Sapdon 负责）。
  *
  *   const app = CuiApp.fromConfig(config)       // 或 new CuiApp('my_book').screen('cui_ui:my_book', root)
  *   app.compile()                               // 只编译：界面文件、翻页路由、字形图、静态检查结果
@@ -20,7 +20,7 @@ import { Screen, type ScreenManifest } from '../core/screen.js'
 import { encodePng, renderGlyphSheet, textureInfoFrom } from './tools.js'
 import { compactControls } from './compact.js'
 import { itemAssets } from './items.js'
-import { compileContainer, type ContainerPage, type ContainerTarget, type CompiledContainer, type CompiledStandaloneContainer } from '../mc/container.js'
+import { compileContainer, mergeContainerFiles, ContainerPage, type ContainerTarget, type CompiledContainer, type CompiledStandaloneContainer } from '../mc/container.js'
 import { SOLID_TEXTURE } from '../core/values.js'
 
 /** 编译结果 */
@@ -37,10 +37,10 @@ export interface CuiCompiled {
 }
 
 /**
- * useSapdon() 用到的 sapdon 成员（由使用者传进来：bedrock-cui 不依赖 sapdon）。
- * sapdon 4：GRegistry 在 @sapdon/core，UISystemRegistry 在 @sapdon/ui——
+ * useSapdon() 用到的 Sapdon 成员（由使用者传进来：bedrock-cui 不依赖 Sapdon）。
+ * Sapdon 4：GRegistry 在 @sapdon/core，UISystemRegistry 在 @sapdon/ui——
  *   import { GRegistry } from '@sapdon/core'; import { UISystemRegistry } from '@sapdon/ui'; app.useSapdon({ GRegistry, UISystemRegistry })
- * sapdon 3：两者都在 @sapdon/core——import * as sapdon from '@sapdon/core'; app.useSapdon(sapdon)
+ * Sapdon 3：两者都在 @sapdon/core——import * as sapdon from '@sapdon/core'; app.useSapdon(sapdon)
  */
 export interface SapdonCore {
     GRegistry: {
@@ -50,44 +50,33 @@ export interface SapdonCore {
     /** 合并各方的 _ui_defs.json。纯网易工程也可交给 core 的包解析器合并。 */
     UISystemRegistry?: { addOuterUIdefs(defs: string[]): void }
     /**
-     * SAPDon 的构建包解析器。网易目标用它交付 Python 绑定和 PNG，必须提供。
+     * Sapdon 的构建包解析器。网易目标用它交付 Python 绑定和 PNG，必须提供。
      * 国际版可选，提供时会将界面写成紧凑的 JSON。
      */
     addPacketResolver?(resolver: (state: { entries: readonly { name: string, root: string, path: string, data: unknown }[] }) => { files?: unknown[], consumed?: unknown[] } | void, options?: { priority?: number, id?: string }): void
 }
 
-/** 合并 sapdon 自动登记的 HUD 与 CUI 的通道补丁，保留不相关的 HUD 控件。 */
-function mergeHudPatch(base: unknown, patch: object): object {
-    if (base && typeof (base as { toObject?: unknown }).toObject === 'function') base = (base as { toObject(): unknown }).toObject()
-    if (!base || typeof base !== 'object' || Array.isArray(base) || (base as { namespace?: unknown }).namespace !== 'hud') {
-        throw new Error('bedrock-cui：现有 hud_screen.json 无法解析为 hud 命名空间，请先合并 HUD 修改')
+/** 同一目标的原生容器资源。方块配置与服务端模块按页面 id 取用。 */
+export interface ContainerBundle {
+    blocks: Record<string, Pick<CompiledContainer, 'block' | 'server'>>
+    standalone: Record<string, Pick<CompiledStandaloneContainer, 'screenName' | 'slotCount'>>
+    files: CompiledContainer['files']
+    textures: CompiledContainer['textures']
+    issues: LintIssue[]
+}
+
+function addContainerFiles(output: Record<string, object>, files: ContainerBundle['files']) {
+    const used = new Set(Object.keys(output).map(path => path.toLowerCase()))
+    for (const [path, file] of Object.entries(files)) {
+        if (used.has(path.toLowerCase())) throw new Error('容器与普通页面的界面文件重名 ' + path)
+        output[path] = file
     }
-    const inspect = (value: unknown) => {
-        if (!value || typeof value !== 'object') return
-        const factory = (value as { factory?: { name?: string } }).factory?.name
-        if (factory === 'hud_title_text_factory' || factory === 'hud_actionbar_text_factory') {
-            throw new Error('bedrock-cui：现有 HUD 另行登记了标题或 actionbar 工厂，需要先统一通道所有权')
-        }
-        for (const child of Object.values(value)) inspect(child)
-    }
-    inspect(base)
-    const merge = (a: unknown, b: unknown, key = ''): unknown => {
-        if (Array.isArray(a) && Array.isArray(b) && key === 'modifications') {
-            return [...new Map([...a, ...b].map((item) => [JSON.stringify(item), item])).values()]
-        }
-        if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
-            const result: Record<string, unknown> = { ...a }
-            for (const [name, value] of Object.entries(b)) result[name] = merge(result[name], value, name)
-            return result
-        }
-        return b
-    }
-    return merge(base, patch) as object
 }
 
 export class CuiApp {
-    private readonly panels: ServerPanel[] = []
-    private readonly pages: Screen[] = []
+    // 保留登记顺序。只有国际版表单需要调用面板工厂或分配 Screen 的表单编号。
+    private readonly entries: (Screen | (() => ServerPanel))[] = []
+    private readonly containers: { page: ContainerPage, target?: ContainerTarget, host: 'block' | 'standalone' }[] = []
     private netease?: NeteaseOptions
     private items?: CuiConfig['items']
     private compact = false
@@ -111,15 +100,36 @@ export class CuiApp {
         return result
     }
 
-    private manifests = new Map<string, ScreenManifest>()
+    /** 仅构建项目登记的原生容器。普通页面不会在这里执行。 */
+    compileContainers(target: ContainerTarget): ContainerBundle {
+        if (target !== 'bedrock' && target !== 'netease') throw new Error('未知的容器平台 ' + target)
+        const blocks: ContainerBundle['blocks'] = {}
+        const standalone: ContainerBundle['standalone'] = {}
+        const textures: ContainerBundle['textures'] = {}
+        const issues: LintIssue[] = []
+        const results: (CompiledContainer | CompiledStandaloneContainer)[] = []
+        const { images, resolveItem } = itemAssets(this.items, this.roots)
+        for (const { page, target: only, host } of this.containers) {
+            if (only && only !== target) continue
+            const group = host === 'block' ? blocks : standalone
+            if (Object.hasOwn(group, page.id)) throw new Error(`${target}/${host} 容器页面重复登记 ${page.id}`)
+            const result = host === 'standalone'
+                ? compileContainer(page, 'netease', 'standalone', { items: resolveItem })
+                : compileContainer(page, target, 'block', { items: resolveItem })
+            if ('block' in result) blocks[page.id] = { block: result.block, server: result.server }
+            else standalone[page.id] = { screenName: result.screenName, slotCount: result.slotCount }
+            results.push(result)
+            issues.push(...result.issues)
+            Object.assign(textures, result.textures)
+        }
+        for (const [path, png] of images) textures[path + '.png'] = new Uint8Array(png)
+        return { blocks, standalone, files: mergeContainerFiles(...results), textures, issues }
+    }
 
-    /** 挂载 defineUI 定义的界面：构建视图，记下清单 */
+    /** 登记页面，选定编译目标后才执行页面函数。 */
     addScreen(screen: Screen): this {
-        // 同一张 server_form 下的本地开关需要跨页面唯一，单页保持原名。
-        const { root, manifest } = screen.build(this.pages.length)
-        this.pages.push(screen)
-        this.manifests.set(screen.id, manifest)
-        return this.screen(screen.id, root)
+        this.entries.push(screen)
+        return this
     }
 
     /** 由项目配置创建（root = 项目根目录，贴图目录相对于它） */
@@ -127,16 +137,29 @@ export class CuiApp {
         const app = new CuiApp(config.namespace)
         app.netease = config.netease
         app.items = config.items
+        for (const entry of config.containers ?? []) {
+            if (entry instanceof ContainerPage) {
+                app.containers.push({ page: entry, host: 'block' })
+                continue
+            }
+            if (!(entry?.page instanceof ContainerPage) || !['bedrock', 'netease'].includes(entry.target)) {
+                throw new Error('containers 请登记 ContainerPage，或指定 page 与 target')
+            }
+            if (entry.host !== undefined && entry.host !== 'block' && !(entry.host === 'standalone' && entry.target === 'netease')) {
+                throw new Error(entry.page.id + '：独立原生容器仅支持网易，请指定 target 为 netease、host 为 standalone')
+            }
+            app.containers.push({ page: entry.page, target: entry.target, host: entry.host ?? 'block' })
+        }
         app.compact = config.compact ?? false
         if (Array.isArray(config.screens)) for (const s of config.screens) app.addScreen(s)
-        else for (const [panelId, s] of Object.entries(config.screens)) {
+        else for (const [panelId, s] of Object.entries(config.screens ?? {})) {
             if (s instanceof Screen) {
                 if (s.id !== panelId) throw new Error(`配置中的界面 id「${panelId}」与 defineUI 的 id「${s.id}」不一致`)
                 app.addScreen(s)
                 continue
             }
             const { build, routed } = screenOf(s)
-            app.screen(panelId, build(), routed ? { routed } : {})
+            app.entries.push(() => ({ panelId, content: build(), routed }))
         }
         const dirs = (config.textures ?? ['res']).map((d) => path.resolve(root, d))
         app.setTextures(dirs)
@@ -148,10 +171,9 @@ export class CuiApp {
 
     /** 挂一个界面：脚本用 `<panelId>…` 作表单标题打开服务端表单时显示 content（例如 'cui_ui:my_book'） */
     screen(panelId: string, content: Element, options: Omit<ServerPanel, 'panelId' | 'content'> = {}): this {
-        this.panels.push({ ...options, panelId, content })
+        this.entries.push(() => ({ ...options, panelId, content }))
         return this
     }
-    /** 登记独立计时 HUD */
     /** 贴图信息（尺寸、九宫格；静态检查与预览用）：函数，或资源包目录列表（读 PNG 尺寸与 .json） */
     setTextures(textures: ((texture: string) => TextureInfo | undefined) | string[]): this {
         if (Array.isArray(textures)) this.roots = textures
@@ -164,23 +186,42 @@ export class CuiApp {
         return this
     }
 
-    /** 编译（不写文件）：界面文件、翻页路由、字形图、静态检查结果 */
+    /** 编译项目的国际版表单和方块容器，不写文件。 */
     compile(): CuiCompiled {
-        if (!this.panels.length) throw new Error('CuiApp：还没有 screen()')
-        // 可以反复编译（构建多次、提交前钩子多次）：serverForm 会把界面根元素放进外层面板，先从上一次的外层面板里取下来
-        for (const p of this.panels) {
-            const parent = p.content.parent
-            if (!parent) continue
-            const i = parent.children.indexOf(p.content)
-            if (i >= 0) (parent.children as Element[]).splice(i, 1)
-            p.content.parent = undefined
+        const result: CuiCompiled = this.entries.length ? this.compileForms()
+            : { files: {}, paging: {}, screens: {}, glyphs: [], issues: [] }
+        if (this.containers.length) {
+            const native = this.compileContainers('bedrock')
+            addContainerFiles(result.files, native.files)
+            const defs = (result.files['ui/_ui_defs.json'] ??= { ui_defs: [] }) as { ui_defs: string[] }
+            defs.ui_defs.push(...Object.keys(native.files))
+            const textures = new Map(result.glyphs)
+            for (const [file, png] of Object.entries(native.textures)) {
+                if (!textures.has(file)) textures.set(file, png)
+            }
+            result.glyphs = [...textures]
+            result.issues.push(...native.issues)
         }
+        if (!this.entries.length && !Object.keys(result.files).some(file => file !== 'ui/_ui_defs.json')) {
+            throw new Error('CuiApp：没有国际版页面，请登记 screens 或方块容器')
+        }
+        return result
+    }
+
+    private compileForms(): CuiCompiled {
+        const manifests: ScreenManifest[] = []
+        const panels = this.entries.map(entry => {
+            if (typeof entry === 'function') return entry()
+            const { root, manifest } = entry.build(manifests.length)
+            manifests.push(manifest)
+            return { panelId: entry.id, content: root }
+        })
         const { images, resolveItem } = itemAssets(this.items, this.roots)
-        const { files, issues } = serverForm({ namespace: this.namespace, panels: this.panels, resolveItem,
+        const { files, issues } = serverForm({ namespace: this.namespace, panels, resolveItem,
             textures: key => images.has(key) ? { size: [64, 64] } : this.textures?.(key) })
         if (this.compact) compactControls(files[`ui/${this.namespace}.json`] as Record<string, unknown>)
         const paging: Record<string, ServerPaging> = {}
-        for (const p of this.panels) {
+        for (const p of panels) {
             const found: ServerPaging[] = []
             const walk = (el: Element) => {
                 if (el instanceof Pages) { const r = el.serverPaging(p.panelId); if (r.arrows.length || r.stay !== undefined) found.push(r) }
@@ -199,7 +240,8 @@ export class CuiApp {
         // 运行时才知道具体名称。只在使用动态图标的页面挂载同一份外观表。
         const screens: CuiCompiled['screens'] = {}
         let items: ScreenManifest['items']
-        for (const [id, m] of this.manifests) {
+        for (const m of manifests) {
+            const id = m.id
             const entry: CuiCompiled['screens'][string] = { ...m }
             if (paging[id]) entry.paging = paging[id]
             screens[id] = entry
@@ -214,11 +256,31 @@ export class CuiApp {
         return { files: files as Record<string, object>, paging, screens, glyphs, issues }
     }
 
-    /** 独立编译网易资源和客户端绑定，不写文件。 */
+    /** 编译网易画布和原生容器。只有普通画布需要 Python 包路径。 */
     compileNetease(options = this.netease): NeteaseBundle {
-        if (!options) throw new Error('请指定 netease.scriptDir')
-        if (this.pages.length !== this.panels.length) throw new Error('网易画布需要 defineUI 页面')
-        return compileCanvas(this.pages, options)
+        if (!options?.scriptDir && this.entries.length) throw new Error('请指定 netease.scriptDir')
+        const pages = this.entries.map(entry => {
+            if (typeof entry === 'function') throw new Error('网易画布需要 defineUI 页面，不能使用国际版表单面板')
+            return entry
+        })
+        const result: NeteaseBundle = pages.length ? compileCanvas(pages, options!)
+            : { ui: {}, python: {}, textures: {} }
+        if (this.containers.length) {
+            const native = this.compileContainers('netease')
+            this.report(native.issues)
+            addContainerFiles(result.ui, native.files)
+            Object.assign(result.textures, native.textures)
+        }
+        if (!Object.keys(result.ui).length) throw new Error('CuiApp：没有网易页面，请登记 screens 或网易原生容器')
+        return result
+    }
+
+    private writeScripts(dir: string | undefined, c: CuiCompiled) {
+        const scriptsDir = path.resolve(dir ?? 'scripts')
+        fs.mkdirSync(scriptsDir, { recursive: true })
+        fs.writeFileSync(path.join(scriptsDir, 'cui.generated.js'), this.generatedModule(c.paging, 'bedrock-cui', c.screens))
+        fs.writeFileSync(path.join(scriptsDir, 'cui.generated.d.ts'),
+            `// 由 bedrock-cui 生成，请勿手改\nimport type { ScreenManifest, ServerPaging } from 'bedrock-cui'\n/** 界面 id → 翻页路由表 */\nexport declare const paging: Record<string, ServerPaging>\n/** 界面文件定义的界面：界面 id → 清单 */\nexport declare const screens: Record<string, ScreenManifest & { paging?: ServerPaging }>\n`)
     }
 
     /** 打印检查结果；有错误就抛出（构建失败） */
@@ -243,21 +305,21 @@ export class CuiApp {
     }
 
     /**
-     * 在入口的 registry.submit() 之前调用。提供 netease 时将画布与绑定交给 SAPDon。
+     * 在入口的 registry.submit() 之前调用。提供 netease 时将画布与绑定交给 Sapdon。
      * 缺省生成国际版服务端表单，并把 cui.generated.js 与声明写进脚本目录。
      */
     useSapdon(sapdon: SapdonCore, options: { scriptsDir?: string, resDir?: string, netease?: NeteaseOptions } = {}): this {
-        // sapdon 4 提交构建内容时用 JSON.rawJSON / JSON.isRawJSON（Node 21 起才有）。旧版 Node 上提交会出错，而 sapdon 只打印
+        // Sapdon 4 提交构建内容时用 JSON.rawJSON / JSON.isRawJSON（Node 21 起才有）。旧版 Node 上提交会出错，而 Sapdon 只打印
         // 「Dev server not running」、构建照样成功——包里缺了全部界面文件却毫无提示。所以在这里先拦住
         if (typeof (JSON as unknown as { rawJSON?: unknown }).rawJSON !== 'function') {
-            throw new Error(`bedrock-cui：sapdon 4 需要 Node.js 22.12 或更高版本（当前 ${process.version} 没有 JSON.rawJSON，提交构建内容会失败，界面文件不会写出）`)
+            throw new Error(`bedrock-cui：Sapdon 4 需要 Node.js 22.12 或更高版本（当前 ${process.version} 没有 JSON.rawJSON，提交构建内容会失败，界面文件不会写出）`)
         }
         const netease = options.netease ?? this.netease
         if (netease) {
             registerCanvas(sapdon, this.namespace, () => this.compileNetease(netease))
             return this
         }
-        // 界面文件写成紧凑的 JSON：认领 bedrock-cui 登记的界面文件，以文本写出（sapdon 缺省按缩进 2 格写 JSON）
+        // 界面文件写成紧凑的 JSON：认领 bedrock-cui 登记的界面文件，以文本写出（Sapdon 缺省按缩进 2 格写 JSON）
         const ours = new Set<string>()
         sapdon.addPacketResolver?.(({ entries }) => {
             const mine = entries.filter((e) => e.root === 'resource' && ours.has(`${e.path}${e.name}`))
@@ -269,9 +331,15 @@ export class CuiApp {
         sapdon.GRegistry.beforeSubmit((entries) => {
             const c = this.compile()
             this.report(c.issues)
-            // sapdon 自己的服务端表单界面也写 ui/server_form.json：两边会互相覆盖
+            // Sapdon 自己的服务端表单界面也写 ui/server_form.json：两边会互相覆盖
             if (c.files['ui/server_form.json'] && entries.some((e) => e.root === 'resource' && /^ui\/?$/.test(e.path) && e.name === 'server_form')) {
-                throw new Error('bedrock-cui：项目里同时用了 sapdon 的服务端表单界面（ServerFormUI）与 bedrock-cui——两者都改写 ui/server_form.json，会互相覆盖。请只用一种')
+                throw new Error('bedrock-cui：项目里同时用了 Sapdon 的服务端表单界面（ServerFormUI）与 bedrock-cui——两者都改写 ui/server_form.json，会互相覆盖。请只用一种')
+            }
+            for (const e of entries) {
+                if (e.root !== 'resource' || !/^ui\/?$/.test(e.path)) continue
+                if (e.name === '_ui_defs' && sapdon.UISystemRegistry) continue
+                if (e.name === '_ui_defs') throw new Error('项目已有 ui/_ui_defs.json，请传入 UISystemRegistry 合并界面登记')
+                if (Object.hasOwn(c.files, 'ui/' + e.name + '.json')) throw new Error('界面已经登记 ui/' + e.name + '.json')
             }
             for (const [file, data] of Object.entries(c.files)) {
                 if (file === 'ui/_ui_defs.json') {
@@ -282,17 +350,12 @@ export class CuiApp {
                         sapdon.UISystemRegistry.addOuterUIdefs(defs.filter((name) => !known.has(name)))
                         continue
                     }
-                    console.warn('[bedrock-cui] 没有传入 UISystemRegistry（sapdon 4 在 @sapdon/ui 里）：自己登记 ui/_ui_defs.json，项目里别的界面定义会被覆盖')
                 }
                 ours.add(`${path.posix.dirname(file)}/${path.posix.basename(file, '.json')}`)
                 sapdon.GRegistry.register(path.posix.basename(file, '.json'), 'resource', path.posix.dirname(file) + '/', data)
             }
-            const scriptsDir = path.resolve(options.scriptsDir ?? 'scripts')
-            fs.mkdirSync(scriptsDir, { recursive: true })
-            fs.writeFileSync(path.join(scriptsDir, 'cui.generated.js'), this.generatedModule(c.paging, 'bedrock-cui', c.screens))
-            fs.writeFileSync(path.join(scriptsDir, 'cui.generated.d.ts'),
-                `// 由 bedrock-cui 生成，请勿手改\nimport type { ScreenManifest, ServerPaging } from 'bedrock-cui'\n/** 界面 id → 翻页路由表 */\nexport declare const paging: Record<string, ServerPaging>\n/** 界面文件定义的界面：界面 id → 清单 */\nexport declare const screens: Record<string, ScreenManifest & { paging?: ServerPaging }>\n`)
-            // 字形图：写进 res/（以后的构建由 sapdon 同步）；sapdon 4 通过 SAPDON_BUILD_CONTEXT 告知本次构建的输出目录，
+            if (this.entries.length) this.writeScripts(options.scriptsDir, c)
+            // 字形图：写进 res/（以后的构建由 Sapdon 同步）；Sapdon 4 通过 SAPDON_BUILD_CONTEXT 告知本次构建的输出目录，
             // 同时直接写进本次输出的资源包——res/ 在运行构建入口之前就同步完了，否则新生成的字形图要再构建一次才进包
             let ctx: { projectName?: string, projectPath?: string, buildDir?: string } | undefined
             try { ctx = process.env.SAPDON_BUILD_CONTEXT ? JSON.parse(process.env.SAPDON_BUILD_CONTEXT) : undefined } catch { ctx = undefined }
@@ -311,7 +374,7 @@ export class CuiApp {
 }
 
 /**
- * 嵌入 sapdon 的构建（sapdon 项目的入口文件 main.mjs 中调用）：
+ * 嵌入 Sapdon 的构建（Sapdon 项目的入口文件 main.mjs 中调用）：
  *   import config from './cui.config.mjs'
  *   import { GRegistry, registry } from '@sapdon/core'
  *   import { UISystemRegistry } from '@sapdon/ui'

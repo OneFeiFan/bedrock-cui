@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Align, Anchor, Color, Column, Grid, Image, ItemRenderer, Insets, Justify, Label, Length, Panel, Row, Size, compileNamespace } from '../dist/index.js'
+import { Align, Anchor, Color, Column, Grid, Image, ItemRenderer, Insets, Justify, Label, Length, Panel, Row, Size } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
 import { Html, Link, cssLength, formatCodesToHtml, renderHtml } from '../dist/dom/index.js'
 
 test('cssLength：像素、百分比、加减（calc）、子控件之和（fit-content）、default 与 fill 不写', () => {

@@ -1,7 +1,8 @@
 // node examples/native_container/build.mjs <新目录> [--wide | --local | --inspect | --channel]
 import fs from 'node:fs'
 import path from 'node:path'
-import { compileContainer } from 'bedrock-cui'
+import { CuiApp } from 'bedrock-cui/node'
+import config, { containersFor } from './cui.config.mjs'
 import { page as original } from './page.mjs'
 import { wide } from './wide.mjs'
 import { checklist } from './local.mjs'
@@ -19,7 +20,11 @@ const version = [1, 0, 3]
 
 for (const target of ['bedrock', 'netease']) {
     const page = channel ? channelPage(target) : selected
-    const native = compileContainer(page, target, 'block')
+    // 通信实验只编译真实方块。普通示例沿用项目登记的两个宿主。
+    const containers = channel ? [page] : page === original ? config.containers : containersFor(page)
+    const app = CuiApp.fromConfig({ ...config, containers }, import.meta.dirname)
+    const { files, textures, issues, blocks, standalone } = app.compileContainers(target)
+    const native = blocks[page.id]
     const netease = target === 'netease'
     const min = netease ? [1, 21, 0] : [1, 26, 70]
     const root = path.join(destination, target)
@@ -28,7 +33,7 @@ for (const target of ['bedrock', 'netease']) {
         fs.mkdirSync(path.dirname(file), {recursive: true})
         fs.writeFileSync(file, typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data, null, 2) + '\n', {flag:'wx'})
     }
-    for (const issue of native.issues) {
+    for (const issue of issues) {
         if (issue.level === 'error') throw new Error(issue.message)
         console.warn(issue.message)
     }
@@ -65,21 +70,8 @@ for (const target of ['bedrock', 'netease']) {
         },
     })
     write('resource_pack/blocks.json', {format_version:[1,1,0], [id]:{sound:'metal'}})
-    const files = {...native.files}
-    const textures = {...native.textures}
     if (netease) {
-        // 通信测试只代理方块自身的画布，不附加独立容器。
-        let screen = native.block.components['netease:block_container'].screen_name
-        if (!channel) {
-            const ui = compileContainer(page, 'netease', 'standalone')
-            for (const issue of ui.issues) {
-                if (issue.level === 'error') throw new Error(issue.message)
-                console.warn(issue.message)
-            }
-            Object.assign(files, ui.files)
-            Object.assign(textures, ui.textures)
-            screen = ui.screenName
-        }
+        const screen = standalone[page.id]?.screenName ?? native.block.components['netease:block_container'].screen_name
         for (const name of ['__init__.py', 'modMain.py', 'server.py', 'client.py']) {
             const source = channel && ['server.py', 'client.py'].includes(name) ? 'channel' : 'cuiLabScripts'
             write('behavior_pack/cuiLabScripts/' + name, fs.readFileSync(new URL('./' + source + '/' + name, import.meta.url), 'utf8'))

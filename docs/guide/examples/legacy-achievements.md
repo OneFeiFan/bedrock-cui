@@ -11,7 +11,7 @@
 准备完成后，在仓库根目录运行：
 
 ```bash
-npm run example:achievements        # 网页预览
+npm run example -- legacy_achievements  # 网页预览
 npm run example:achievements:test   # 存档、触发器与界面测试
 npm run example:achievements:build  # dev/LegacyAchievements.mcaddon
 ```

@@ -1,14 +1,22 @@
 // bedrock-cui dev 的预览页面：读取项目配置，按界面逐个预览；右侧编辑表单数据；服务端翻页可直接点击。
 import config from 'virtual:cui-config'
 import TEXTURES from 'virtual:cui-textures'
-import { Screen, Item, Timer, _propDefault, screenOf, setMetricsProfile, signal } from 'bedrock-cui'
-import { Pages, ServerPagesPreview } from 'bedrock-cui/internal'
+import { ContainerPage, Screen, Item, Timer, setMetricsProfile, signal } from 'bedrock-cui'
+import { Pages, ServerPagesPreview, _propDefault, screenOf, previewContainer } from 'bedrock-cui/internal'
 import { mountPreview, runScreenInBrowser } from 'bedrock-cui/web'
 
 // 界面：defineUI 定义的界面（数组），或「界面 id → 函数」
 const entries = Array.isArray(config.screens)
     ? Object.fromEntries(config.screens.map((s) => [s.id, s]))
-    : config.screens
+    : { ...config.screens }
+const layouts = new Set()
+for (const entry of config.containers ?? []) {
+    const page = entry instanceof ContainerPage ? entry : entry.page
+    if (layouts.has(page)) continue
+    layouts.add(page)
+    const name = '容器 · ' + page.id
+    entries[Object.hasOwn(entries, name) ? name + ' · ' + entry.target + '/' + (entry.host ?? 'block') : name] = page
+}
 const ids = Object.keys(entries)
 const pockets = new Map(config.netease?.pocket?.map(s => [s.id, s]))
 const samples = new Map()
@@ -24,6 +32,10 @@ document.body.append(itemNames)
 let disposePreview
 /** 构建界面：defineUI 的界面返回控件树与预览用的表单内容（props 的默认值） */
 const make = (id) => {
+    if (entries[id] instanceof ContainerPage) {
+        $('f-layout').disabled = false
+        return { root: previewContainer(entries[id], $('f-layout').value), container: true }
+    }
     const pocket = entries[id].pocket ?? pockets.get(id)
     $('f-layout').disabled = !pocket
     if (!pocket) $('f-layout').value = 'classic'
@@ -160,6 +172,8 @@ function show(id) {
     stage.innerHTML = ''
     const built = make(id)
     editProps(id, built.screen, props => runner?.patch(props))
+    $('raw').hidden = !!built.container
+    if (built.container) log('容器工作区 · 数字为槽号，真实物品、槽位读数和拖放需进游戏确认。')
     $('inspect').textContent = '点击控件查看路径、位置和尺寸'
     // defineUI 的界面：表单内容取 props 的默认值；其他界面取配置里的 preview.forms
     const form = built.form
@@ -253,9 +267,10 @@ function show(id) {
 
 // 显示设置：字宽档案切换后重建界面（排版按当前档案计算）
 $('f-inspect').onchange = () => { $('inspect').hidden = !$('f-inspect').checked }
-$('f-layout').onchange = () => show(current)
-$('f-platform').onchange = () => { setMetricsProfile($('f-platform').value); show(current) }
-$('f-scale').onchange = () => show(current)
+const redisplay = () => { if (current) show(current) }
+$('f-layout').onchange = redisplay
+$('f-platform').onchange = () => { setMetricsProfile($('f-platform').value); redisplay() }
+$('f-scale').onchange = redisplay
 $('f-outlines').onchange = () => { outlines.value = $('f-outlines').checked }
 
 for (const id of ids) {
@@ -264,4 +279,6 @@ for (const id of ids) {
     a.onclick = (e) => { e.preventDefault(); show(id) }
     nav.append(a)
 }
-show(decodeURIComponent(location.hash.slice(1)) || ids[0])
+const requested = decodeURIComponent(location.hash.slice(1))
+if (ids.length) show(ids.includes(requested) ? requested : ids[0])
+else stage.textContent = '请在配置中登记 screens 或 containers。'

@@ -19,6 +19,8 @@ npm run assets:prepare
 npm run dev
 ```
 
+准备好资源后，也可以回到仓库根目录运行 `npm run example -- legacy_achievements`，打开同一个地图预览。
+
 示例通过 `file:../..` 使用当前仓库，具有独立的依赖锁文件。若系统的 Python 命令不同，可设置 `PYTHON` 为解释器路径；准备脚本也会依次尝试 `python`、`python3` 和 Windows 的 `py -3`。
 
 `assets:prepare` 从官方源下载并 SHA1 校验 Java 1.11.2 客户端及资源索引，生成原版贴图、重建背景和图标，再调用框架字体工具准备 GNU Unifont 16.0.04 与该客户端的 ASCII 字体。缓存位于 `.asset-cache/`，图片位于 `res/`，预览字体位于 `preview/font/`；这些生成文件不随源码提交。已有有效缓存会复用。

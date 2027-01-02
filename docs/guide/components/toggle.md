@@ -32,14 +32,14 @@ const card = new Panel().setSize(180, 40).add(new Image('textures/ui/dialog_back
 | `checked` | 只读 | `Panel` |  |
 | `uncheckedHover` | 只读 | `Panel` |  |
 | `checkedHover` | 只读 | `Panel` |  |
-| `group` | `setGroup()` | `string` | 单选组名 |
-| `index` | `setIndex()` | `number` | 组里的序号 |
-| `radio` | `setRadio()` | `boolean \| undefined` | 单选（缺省 true） |
-| `defaultSelected` | `setDefaultSelected()` | `number \| undefined` | 单选组初始选中的序号（同组应一致） |
-| `defaultState` | `setDefaultState()` | `boolean \| undefined` | 非单选时的初始状态 |
-| `lockedVisible` | `setLockedVisible()` | `boolean \| undefined` | 禁用（locked）时是否照常显示 |
-| `focusPrecedence` | `setFocusPrecedence()` | `number \| undefined` | 默认聚焦优先级 |
-| `stateFrom` | `setStateFrom()` | `Expr \| undefined` | 用表达式设定开关状态（只读全局绑定的条件 → 开关状态，别处再按开关名读） |
+| `group` | `setGroup(v: string)` | `string` | 单选组名 |
+| `index` | `setIndex(v: number)` | `number` | 组里的序号 |
+| `radio` | `setRadio(on: boolean)` | `boolean \| undefined` | 单选（缺省 true） |
+| `defaultSelected` | `setDefaultSelected(i: number)` | `number \| undefined` | 单选组初始选中的序号（同组应一致） |
+| `defaultState` | `setDefaultState(on: boolean)` | `boolean \| undefined` | 非单选时的初始状态 |
+| `lockedVisible` | `setLockedVisible(on: boolean)` | `boolean \| undefined` | 禁用（locked）时是否照常显示 |
+| `focusPrecedence` | `setFocusPrecedence(n: number)` | `number \| undefined` | 默认聚焦优先级 |
+| `stateFrom` | `setStateFrom(e: Expr)` | `Expr \| undefined` | 用表达式设定开关状态（只读全局绑定的条件 → 开关状态，别处再按开关名读） |
 
 **方法**
 

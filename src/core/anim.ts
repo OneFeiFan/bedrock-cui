@@ -8,7 +8,7 @@
  *   )
  *
  * 编译时每一段动画成为命名空间中的一个定义（anim_type、duration、from、to、easing），用 next 串起来；控件的 anims 引用第一段。
- * 类型：alpha、offset、size、color、wait；clip（裁剪比例）——原版界面没有用到它，但 sapdon 指导书的熔炉火焰与进度箭头用它循环播放，游戏支持。
+ * 类型：alpha、offset、size、color、wait；clip（裁剪比例）——原版界面没有用到它，但 Sapdon 指导书的熔炉火焰与进度箭头用它循环播放，游戏支持。
  */
 import { Color } from './values.js'
 

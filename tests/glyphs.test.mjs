@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GlyphSheet, Label, Panel, Paragraph, Texture, compileNamespace, textWidth } from '../dist/index.js'
+import { GlyphSheet, Label, Panel, Paragraph, Texture, textWidth } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
 import { decodePng, inkOf, renderGlyphSheet } from '../dist/node/index.js'
 
 const TEX = (n) => ['items', 'ui'].map((d) => `examples/cui_toggle_test/vanilla/textures/${d}/${n}.png`).find((f) => fs.existsSync(f)) ?? `examples/cui_toggle_test/res/textures/cui_test/${n}.png`

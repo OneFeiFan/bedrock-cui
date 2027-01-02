@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Anim, Color, Image, Label, Panel, compileNamespace, Button, Close, defineUI, finalize } from '../dist/index.js'
+import { Anim, Color, Image, Label, Panel, Button, Close, defineUI, Texture } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
 
 const defs = (json) => Object.fromEntries(Object.entries(json).filter(([k]) => k.startsWith('anim')))
 
@@ -39,7 +41,7 @@ test('Anim 与 prop 一起用：循环的动画链不影响快照时查找 prop�
     assert.equal(r.children[0].children[0].props.anims.length, 1, '动画留在控件本身（容器里）')
 })
 
-test('Anim.clip：裁剪比例的动画（sapdon 指导书的进度箭头与火焰用它循环播放）', () => {
+test('Anim.clip：裁剪比例的动画（Sapdon 指导书的进度箭头与火焰用它循环播放）', () => {
     const arrow = new Image('textures/ui/arrow_active').setSize(22, 15).setClipRatio('left', 1).setAnims(Anim.clip(1, 0, 3).loop())
     const d = defs(compileNamespace('t', { root: new Panel().setSize(100, 40).add(arrow) }).json)
     assert.deepEqual(d.anim0, { anim_type: 'clip', duration: 3, easing: 'linear', from: 1, to: 0, next: '@t.anim0' })
@@ -77,7 +79,6 @@ test('常量表达式：不引用任何数据时编译为固定值，不生成�
 })
 
 test('Texture.SOLID：内置纯白贴图——界面用到时编译结果附带 2×2 的纯白 PNG，没用到时不附带', async () => {
-    const { Texture } = await import('../dist/index.js')
     const { CuiApp } = await import('../dist/node/index.js')
     const used = CuiApp.fromConfig({ namespace: 'n', screens: { 'cui_ui:a': () => new Panel().setSize(10, 10).add(new Image(Texture.SOLID).setSize(10, 10)) } }).compile()
     const png = used.glyphs.find(([f]) => f === 'textures/bedrock_cui/solid.png')
@@ -123,7 +124,6 @@ test('比较运算：>= 与 <= 编译为 not < 与 not >（真机 1.56.0：>= �
 })
 
 test('Texture.SOLID：未指定 setKeepRatio() 时拉伸铺满（编译为 keep_ratio: false）；指定了则按指定', async () => {
-    const { Texture } = await import('../dist/index.js')
     const root = new Panel().setSize(200, 40).add(
         new Image(Texture.SOLID).setName('a').setSize(200, 24),
         new Image(Texture.SOLID).setName('b').setSize(200, 24).setKeepRatio(true),
@@ -140,7 +140,6 @@ test('除法：预览中绑定的运算为整数除法（与游戏一致，真�
 })
 
 test('静态检查：Texture.SOLID 未指定 setKeepRatio() 时不报 keep-ratio（它缺省拉伸）', async () => {
-    const { Texture } = await import('../dist/index.js')
     const root = new Panel().setSize(200, 40).add(new Image(Texture.SOLID).setSize(180, 4))
     assert.ok(!compileNamespace('t', { root }).issues.some((i) => i.rule === 'keep-ratio'))
 })

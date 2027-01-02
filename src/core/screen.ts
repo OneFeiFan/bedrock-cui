@@ -17,7 +17,7 @@
  * 序号与标记由本模块分配，写进清单（ScreenManifest），脚本端运行时按清单把名字映射回序号。
  */
 import { Panel, Element, Button, GEOMETRY, clickBinding } from './element.js'
-import { Link, NavButton, Router, Tabs, type PageFunction } from './pageElements.js'
+import { Close, Link, NavButton, Router, Tabs, type PageFunction } from './pageElements.js'
 import { Size, type LengthLike } from './values.js'
 import { form, propIndices, PropRef, type Expr } from './expr.js'
 import { FormButton } from '../components/form.js'
@@ -148,7 +148,7 @@ export interface ScreenOptions {
     /** 玩家关闭表单，或调用 this.close() 后 */
     onClose?(this: any): void
     /**
-     * 根页面：页面函数 (data) => Page，构建时运行一次。data 只含你在 props、state、computed、methods 中定义的名字：
+     * 根页面函数在编译所选目标时执行。data 包含 props、actions 和国际版的 state、computed、methods。
      * 数据是占位（显示在控件上），方法用于 new Button().onClick(方法)。多页用 Router、选项卡用 Tabs，放进页面即可
      */
     page: PageFunction
@@ -235,6 +235,11 @@ function readSpec(id: string, name: string, spec: unknown): { kind: DataKind, de
     throw new Error(`${id}：props.${name} 的 type 应是 String、Number、Boolean、Item、Array 或 Timer`)
 }
 
+/** @internal 国际版脚本和网页预览共用更新策略。 */
+export function formUpdates(screen: Screen, manifest: ScreenManifest) {
+    return screen.options.updates ?? (manifest.local ? 'interaction' : 'auto')
+}
+
 /** @internal props 声明的默认值（运行时：脚本没有传入时取它） */
 export function _propDefault(id: string, name: string, spec: unknown): unknown { return readSpec(id, name, spec).def }
 
@@ -262,7 +267,7 @@ const hook = (player: object): ScreenRuntimeHook => {
 
 /** @internal 两端共用页面展开和客户端选项卡。仅国际版分配服务端按钮和路由。 */
 export function expandNavigation(id: string, root: Element, data: unknown, renderPage: ReturnType<typeof pageBuilder>,
-    server?: { alloc(): number, manifest: ScreenManifest }, containerPrefix = '') {
+    server?: { alloc(): number, manifest: ScreenManifest, isHandler(name: string): boolean }, containerPrefix = '') {
     // 展开页面组：逐层调用子页面函数（组可以嵌套：Tabs 可以在 Router 的子页面里）
     type Group = { el: Router | Tabs, pages: Pages, order: string[], kind: 'router' | 'tabs' }
     const groups: Group[] = []
@@ -393,7 +398,14 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
     collect(root)
     for (const el of actions) {
         const routerPage = router && pagesAround(el).find((p) => p.group === router)?.name
-        if (!(el instanceof NavButton)) { serverButton(el, el.binding!.method, el.binding!.args, routerPage); continue }
+        if (!(el instanceof NavButton)) {
+            const { method, args } = el.binding!
+            if (server && !(el instanceof Close && method === '__close') && !server.isHandler(method)) {
+                throw new Error(`${id}：国际版表单 ${el.name ?? el.type} 未声明动作 ${method}，请检查 actions 或 methods`)
+            }
+            serverButton(el, method, args, routerPage)
+            continue
+        }
         const group = findGroup(el)
         const ownPage = pagesAround(el).find((p) => p.group === group)?.name
         const at = ownPage ? group.order.indexOf(ownPage) : -1
@@ -423,11 +435,34 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
 // 与运行时 this 上的内置成员和页面参数代理保留的字段一致。
 const reservedFields = new Set(['player', 'close', 'nextTick', 'refresh', 'emit', 'setInterval', 'setTimeout', 'mc', 'then', 'toJSON'])
 
-/** @internal 允许子组件用解构、剩余参数和展开语法传递字段。仅在取值时分配数据槽。 */
-export function pageArguments(id: string, names: Iterable<string>, read: (name: string) => unknown) {
+/** @internal 两种编译目标共用字段和动作声明。属性在每次构建时只解析一次。 */
+export function pageFields(screen: Screen, state: Record<string, unknown> = {}) {
+    const { id, props = {}, computed = {}, methods = {}, actions = [] } = screen.options
+    const owner = new Map<string, 'props' | 'state' | 'computed' | 'methods' | 'actions'>()
+    for (const [group, names] of [
+        ['props', Object.keys(props)], ['state', Object.keys(state)], ['computed', Object.keys(computed)],
+        ['methods', Object.keys(methods)], ['actions', actions],
+    ] as const) {
+        for (const name of names) {
+            if (reservedFields.has(name)) throw new Error(`${id}：页面字段「${name}」是 CUI 保留名，请更换数据或动作名称`)
+            if (owner.has(name)) throw new Error(`${id}：名字「${name}」同时出现在 ${owner.get(name)} 与 ${group} 中，名字不能重复`)
+            owner.set(name, group)
+        }
+    }
+    const declarations = new Map(Object.entries(props).map(([name, spec]) =>
+        [name, { spec, ...readSpec(id, name, spec) }] as const))
+    const isHandler = (name: string) => owner.get(name) === 'methods' || owner.get(name) === 'actions'
+    return {
+        owner, declarations, isHandler,
+        argumentsFor: (read: (name: string) => unknown) => pageArguments(id, owner.keys(), key =>
+            isHandler(key) ? { __method: key } satisfies MethodRef : read(key)),
+    }
+}
+
+// 允许子组件用解构、剩余参数和展开语法传递字段。仅在取值时分配数据槽。
+function pageArguments(id: string, names: Iterable<string>, read: (name: string) => unknown) {
     const fields: Record<string, unknown> = Object.create(null)
     for (const name of names) {
-        if (reservedFields.has(name)) throw new Error(`${id}：页面字段「${name}」是 CUI 保留名，请更换数据或动作名称`)
         Object.defineProperty(fields, name, { enumerable: true, get: () => read(name) })
     }
     return new Proxy(fields, {
@@ -446,17 +481,17 @@ export class Screen {
     constructor(options: ScreenOptions) {
         const props = options.props && Object.fromEntries(Object.entries(options.props).map(([name, spec]) =>
             [name, typeof spec === 'function' ? { type: spec } : spec]))
-        this.options = { ...options, props }
-        if (options.pocket) this.pocket = new Screen({ ...options, page: options.pocket, pocket: undefined })
-        if (options.actions?.length) {
-            const methods = {...options.methods}
-            for (const name of options.actions) {
-                if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name in methods || name === 'close' ||
-                    Object.hasOwn(options.props ?? {}, name)) throw new Error('无效、重复或冲突的动作名称 ' + name)
-                methods[name] = function (...args: unknown[]) { this.emit(name, ...args) }
+        if (options.actions !== undefined && !Array.isArray(options.actions)) throw new Error(`${options.id}：actions 应是动作名数组`)
+        const actions = new Set<string>()
+        for (const name of options.actions ?? []) {
+            if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(name) ||
+                name in (options.methods ?? {}) || name === 'close' || actions.has(name) || Object.hasOwn(props ?? {}, name)) {
+                throw new Error(`${options.id}：无效、重复或冲突的动作名称 ${String(name)}`)
             }
-            this.options.methods = methods
+            actions.add(name)
         }
+        this.options = { ...options, props, actions: options.actions && [...actions] }
+        if (options.pocket) this.pocket = new Screen({ ...options, page: options.pocket, pocket: undefined })
         if (!options.id?.startsWith('cui_ui:')) throw new Error(`界面 id 必须以 cui_ui: 开头（收到 ${JSON.stringify(options.id)}）`)
         if (typeof options.page !== 'function') throw new Error(`${options.id}：缺少 page（根页面函数，例如 page: (data) => new Page()）`)
     }
@@ -509,19 +544,12 @@ export class Screen {
 
     /** 构建视图：返回控件树与清单（构建时调用） */
     build(screenIndex = 0): { root: Element, manifest: ScreenManifest } {
-        const { id, props = {}, methods = {}, computed = {} } = this.options
-        // 名字不能重复，也不能是工具名
-        const owner = new Map<string, string>()
-        const stateInit: Record<string, unknown> = this.options.state ? this.options.state.call({}) ?? {} : {}
-        for (const [group, names] of [['props', Object.keys(props)], ['state', Object.keys(stateInit)], ['computed', Object.keys(computed)], ['methods', Object.keys(methods)]] as const) {
-            for (const n of names) {
-                if (owner.has(n)) throw new Error(`${id}：名字「${n}」同时出现在 ${owner.get(n)} 与 ${group} 中，名字不能重复`)
-                owner.set(n, group)
-            }
-        }
+        const { id, props = {}, computed = {} } = this.options
+        const stateInit = this.options.state?.call({}) ?? {}
+        const { owner, declarations, isHandler, argumentsFor } = pageFields(this, stateInit)
         // computed 的示例值：用初始状态与 props 的默认值算一次（出错则为空文字），只用于推断种类与预览
         const sample: Record<string, unknown> = {}
-        for (const [n, spec] of Object.entries(props)) sample[n] = readSpec(id, n, spec).def
+        for (const [name, { def }] of declarations) sample[name] = def
         Object.assign(sample, stateInit)
         const failedSamples = new Set<string>()
         const sampleCtx: Record<string, unknown> = new Proxy(sample, {
@@ -562,7 +590,7 @@ export class Screen {
             if (hit) return hit
             const source = owner.get(name) === 'props' ? 'prop' : owner.get(name) as 'state' | 'computed'
             let kind: DataKind, def: unknown, length = 1
-            if (source === 'prop') ({ kind, def, length } = readSpec(id, name, props[name]))
+            if (source === 'prop') ({ kind, def, length } = declarations.get(name)!)
             else {
                 def = source === 'state' ? stateInit[name] : sampleCtx[name]
                 const k = kindOfValue(def)
@@ -623,8 +651,7 @@ export class Screen {
         }
 
         // 页面函数的参数：只有使用者定义的名字（数据占位与方法引用），框架不放任何东西进去
-        const data = pageArguments(id, owner.keys(), key =>
-            owner.get(key) === 'methods' ? { __method: key } satisfies MethodRef : channel(key))
+        const data = argumentsFor(channel)
 
         // 根控件也可以直接返回绑定动作的按钮，给展开后的控件留一个父节点。
         const renderPage = pageBuilder(() => { manifest.local = true }, screenIndex)
@@ -632,7 +659,7 @@ export class Screen {
         const root = view instanceof Button ? new Panel().setSize(Size.full()).add(view) : view
         if (!(root instanceof Element)) throw new Error(`${id}：page 应返回一个 Page`)
 
-        const router = expandNavigation(id, root, data, renderPage, { alloc, manifest })
+        const router = expandNavigation(id, root, data, renderPage, { alloc, manifest, isHandler })
 
         // Router：「原地不动」按钮（当前页没有被点中的按钮时接住点击），清单记子页面的顺序
         if (router) {

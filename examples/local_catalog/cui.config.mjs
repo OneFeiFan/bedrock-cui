@@ -1,3 +1,4 @@
+// 两端普通页面。选中材料留在客户端，确认时提交原槽号。
 import {
     Anchor, Grid, Item, ItemCell, ItemRenderer, Page, Panel, Size, defineConfig, defineUI, local,
 } from 'bedrock-cui'
@@ -57,7 +58,11 @@ export const catalog = defineUI({
 })
 
 export default defineConfig({
-    namespace: 'local_catalog', screens: [catalog], compact: true, items,
+    namespace: 'local_catalog',
+    screens: [catalog],
     netease: { scriptDir: 'demo/client' },
-    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'], preview: { viewport: [270, 188] },
+    compact: true,
+    items,
+    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'],
+    preview: { viewport: [270, 188] },
 })

@@ -1,3 +1,4 @@
+// 两端普通页面。卡片可跨列，点击时提交物品标识符。
 import {
     Align, Button, Color, Column, Grid, ItemRenderer, Justify, Page, Panel, Row, Size, defineConfig, defineUI,
 } from 'bedrock-cui'
@@ -47,4 +48,9 @@ export const gallery = defineUI({
     },
 })
 
-export default defineConfig({ namespace: 'demo', textures: ['../cui_toggle_test/vanilla'], screens: [gallery], netease: { scriptDir: 'demo/client' } })
+export default defineConfig({
+    namespace: 'demo',
+    screens: [gallery],
+    netease: { scriptDir: 'demo/client' },
+    textures: ['../cui_toggle_test/vanilla'],
+})

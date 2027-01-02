@@ -1,6 +1,6 @@
 # bedrock-cui
 
-控件、组件、值类型、表达式、编译与静态检查、文字排版。
+写普通页面从 [defineUI](../screens.md) 开始，原生槽位见 [ContainerPage 与 SlotGrid](../components/slots.md)。数据变化后如何刷新见[本地交互和数据更新](../interaction.md)。
 
 本页由 `scripts/gen-api-reference.mjs` 生成并与源码核对。详细用法见指南中的相关章节。
 
@@ -37,7 +37,7 @@
 | `SlotGrid` | 类 | 从指定槽号开始按行排列。setCellSize、setGap、setBackground 分别设置边长、间距和格底。 |
 | `Slot` | 类 | 指定槽号的单格，尺寸和格底沿用 SlotGrid 的写法。 |
 | `SlotData` | 接口 | 容器页面中 slot(i) 返回的选中状态、数量文字、物品外观、耐久和储量读数。 |
-| `SlotItem` | 类 | 原生物品的只读外观。传给 ItemRenderer 或 icon。 |
+| `SlotItem` | 仅类型 | 原生物品的只读外观。传给 ItemRenderer 或 icon。 |
 | `compileContainer` | 函数 | 编译原生容器。默认生成方块容器，网易独立原生容器用 standalone。 |
 | `mergeContainerFiles` | 函数 | 合并多个容器的界面文件，给同一资源包中的国际版方块生成共用入口。 |
 | `ContainerTarget` | 类型 | 编译目标，取 bedrock 或 netease。 |
@@ -57,7 +57,6 @@
 
 | 名称 | 种类 | 说明 |
 |---|---|---|
-| `InlineIcon` | 类 | 行内图标，用于 Text。 |
 | `icon` | 函数 | 在 Text 中插入物品、贴图或随页面数据切换的图标。 |
 | `GlyphSheet` | 类 | 一张字形图（emoji 页 E2–F8），用于在运行期文字中显示图标。 |
 | `Glyph` | 类 | GlyphSheet 中的一个图标，转换为字符串即其字符。 |
@@ -94,7 +93,7 @@
 | `Close` | 类 | 关闭界面的按钮。在原生容器中使用引擎退出动作。 |
 | `PropSpec` | 接口 | 属性的完整声明支持 type、default、of、max。无需指定默认值时，String、Number、Boolean、Item 可以直接写在 props 中。 |
 | `Item` | 类 | 用于声明物品属性，可传物品名、贴图路径、完整 idAux 或 { icon, text }。 |
-| `MethodRef` | 接口 | 视图中方法的引用（从视图参数中解构得到），用于 button().onClick(方法, …参数)。 |
+| `MethodRef` | 接口 | 视图中方法的引用（从视图参数中解构得到），用于 new Button().onClick(方法, …参数)。 |
 | `Screen` | 类 | defineUI() 返回的界面对象：id；行为包脚本中的 open(玩家, props)、patch(玩家, 部分属性)、nextTick(玩家, 回调)、close(玩家)、isOpen(玩家)、on(事件名, 处理函数) / off()；构建时的 build()、previewForm()。 |
 
 ## 计时显示
@@ -122,17 +121,14 @@
 |---|---|---|
 | `local` | 函数 | 在页面函数中创建客户端开关或单选组。 |
 | `LocalAction` | 接口 | 交给 Button.onClick 的本地动作。 |
+| `ref` | 常量 | 读取已有 JSON UI 绑定，如原生页面代理提供的字段。需要目标界面提供数据源。 |
 | `toggleState` | 常量 | 某个开关是否选中的表达式。 |
 | `Expr` | 类 | 表达式。编译为 JSON UI 的绑定，由游戏在运行时求值。 |
+| `reactive` | 函数 | 让普通对象和数组支持响应式更新。把返回值交给 open 后，直接修改用到的字段，脚本按页面更新策略处理。 |
 | `signal` | 常量 | 创建一个信号。界面读取的信号变化时，脚本端和网页预览自动安排更新。 |
 | `Signal` | 类 | 信号。 |
 | `batch` | 函数 | 合并一组信号写入，结束时通知订阅者。 |
 | `computed` | 函数 | 由读取到的信号计算派生值。 |
-
-## 编译与检查
-
-| 名称 | 种类 | 说明 |
-|---|---|---|
 
 ## 文字与字宽
 
@@ -155,10 +151,10 @@
 | `LintIssue` | 接口 | 静态检查的一项结果：rule、level、path、message。 |
 | `TextureInfo` | 接口 | 贴图信息：size、nineslice、baseSize。 |
 | `MetricsProfile` | 类型 | 字宽档案：'pc' 或 'android'。 |
-| `SoftWrapOptions` | 接口 | softWrapText() 的选项。 |
 | `WrapOptions` | 接口 | wrapText() 的选项。 |
 | `PaginateOptions` | 接口 | paginate() 的选项。 |
-| `CuiConfig` | 接口 | 项目配置。 |
+| `CuiConfig` | 接口 | 项目配置。screens 登记普通页面，containers 登记原生容器。 |
+| `ContainerEntry` | 类型 | 直接传入页面时生成双端方块容器。限定单端时写 page 和 target，网易独立容器还要写 host 为 standalone。 |
 | `NeteaseOptions` | 接口 | 网易画布的 Python 包目录、模块名和携带版页面。 |
 | `CuiPreviewForm` | 接口 | 预览中某个界面的表单数据：title、text、buttons。 |
 | `CuiScreen` | 类型 | 配置中的一个界面：返回根控件的函数，或 { build, routed }。 |

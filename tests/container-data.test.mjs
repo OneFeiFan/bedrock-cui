@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
     Anim, Button, Close, Color, Flow, ItemRenderer, Label, Length, Panel, ProgressBar, RichText, Slot,
-    compileContainer, compileNamespace, defineContainer, drawOrder, finalize, icon, layout, local, ref,
+    compileContainer, defineContainer, icon, local, ref,
 } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { drawOrder, layout } from '../dist/layout/engine.js'
+import { finalize } from '../dist/core/element.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { inspector } from '../examples/native_container/inspect.mjs'
 import { items } from '../examples/item_icons/materials.mjs'
@@ -116,7 +119,7 @@ test('槽位数据按需分配，禁止越界、跨布局引用或投影到表�
     const unused = read(compileContainer(box(slot=>{ slot(0); return new Label('A') }),'bedrock'))
     assert.deepEqual(values(unused,'$cell_overlay_ref'),[])
     assert.throws(()=>compileContainer(box(()=>new Close().onClick({__method:'craft'})),'bedrock'),/表单/)
-    assert.throws(()=>compileContainer(box(()=>new Button().setPressedName('button.menu_exit')),'netease'),/表单/)
+    assert.throws(()=>compileContainer(box(()=>new Button().setName('rail').setPressedName('button.menu_exit')),'netease'),/网易方块容器 box.*rail.*表单.*local/)
 })
 
 test('输入读数变化时耐久条更新，零上限不显示，图文只显示对应分支', () => {

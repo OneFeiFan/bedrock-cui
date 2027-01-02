@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bedrock-cui：用 JavaScript 写基岩版附加包的界面</title>
-<meta name="description" content="给基岩版附加包写界面：用 JavaScript 搭界面，构建时生成游戏读取的 JSON UI。">
+<meta name="description" content="用 JavaScript 编写基岩版菜单和原生容器，构建时生成 JSON UI。">
 <link rel="stylesheet" href="home.css">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
@@ -41,7 +41,7 @@
       <a class="mc-btn" href="components/panel.html">组件一览</a>
     </div>
   </div>
-  <div class="h-chat">npx bedrock-cui create my_ui<span class="h-caret">_</span></div>
+  <div class="h-chat">npm run example -- notice_board<span class="h-caret">_</span></div>
 </section>
 
 <section class="h-wrap h-try">
@@ -52,26 +52,27 @@
 
 <section class="h-band">
   <div class="h-wrap h-section">
-    <h2>它能做什么</h2>
+    <h2>从玩家要做的事开始</h2>
     <div class="h-cards">
-      <div class="mc-panel"><h3>不用手写 JSON UI</h3><p>控件、排版、文字换行都写在 JavaScript 里，构建时生成游戏读取的 JSON 文件。</p></div>
-      <div class="mc-panel"><h3>一个界面一个文件</h3><p>显示什么、点了按钮做什么，都写在同一个 .screen.mjs 里。逻辑中可以直接调用 @minecraft/server。</p></div>
-      <div class="mc-panel"><h3>先在浏览器里看</h3><p>npm run dev 打开预览，保存后自动刷新。按钮、翻页和计时在预览里同样能用。</p></div>
-      <div class="mc-panel"><h3>翻页与选项卡</h3><p>多页用 Router，选项卡用 Tabs，跳转都用 Link、Back、Next。在同一个位置连续点「下一页」，每次都能翻过去。</p></div>
-      <div class="mc-panel"><h3>会自己走的进度条</h3><p>进度条由游戏客户端播放，计时期间不用重新打开表单。暂停、继续，或者关掉再打开，都从当前进度接着走。</p></div>
-      <div class="mc-panel"><h3>在游戏里试过的规则</h3><p>哪些写法在游戏里会出错，是做测试包一条条试出来的。构建时遇到这些写法会直接提示。</p></div>
+      <div class="mc-panel"><h3>写一张公告</h3><p>用 defineUI 声明数据和动作。国际版生成表单，网易生成画布。点击报名后由项目确认结果。</p></div>
+      <div class="mc-panel"><h3>选材料，再确认</h3><p>用 local 保存窗口里的选择，点确认才提交槽号。切换说明和已加载的选项卡都留在客户端。</p></div>
+      <div class="mc-panel"><h3>拖放真实物品</h3><p>用 Slot 和 SlotGrid 排布原生容器，游戏管理库存。普通页面可以复用格子位置和编号。</p></div>
+      <div class="mc-panel"><h3>更新数量和进度</h3><p>用 reactive 跟踪 JS 字段。国际版按策略重显表单，网易客户端可以更新已打开的画布。</p></div>
+      <div class="mc-panel"><h3>核对两套布局</h3><p>在预览里检查经典版和携带版的工作区，确认每格的位置与槽号。物品拖放需要进游戏测试。</p></div>
+      <div class="mc-panel"><h3>接入现有项目</h3><p>在同一份配置中登记普通页面和容器。用 Sapdon 构建附加包，也可以单独获取各平台的编译结果。</p></div>
     </div>
+    <a class="h-more" href="introduction.html">对照页面能力 &gt;</a>
   </div>
 </section>
 
 <section class="h-wrap h-code">
   <div class="h-code-text">
-    <h2>一个界面的全部代码</h2>
-    <p>上面那个商店界面就是这些代码。它分三部分，运行的地方不一样：</p>
+    <h2>国际版商店示例</h2>
+    <p>这个商店只演示页面状态。实际扣款和发放物品由项目负责。</p>
     <ol class="h-parts">
       <li><span class="mc-num">1</span><div><b>数据（props）</b><br>行为包脚本打开界面时传进来，比如物品的名字和图标。</div></li>
       <li><span class="mc-num">2</span><div><b>逻辑（state、computed、methods）</b><br>在游戏里运行，每个玩家一份。点按钮调用方法，状态变了界面就跟着更新。</div></li>
-      <li><span class="mc-num">3</span><div><b>页面（page）</b><br>只在构建时运行一次，生成 JSON UI，作用相当于 Vue 的模板。</div></li>
+      <li><span class="mc-num">3</span><div><b>页面（page）</b><br>构建时执行，确定控件布局和数据绑定。</div></li>
     </ol>
     <a class="h-more" href="screens.html">阅读「界面文件」一章 &gt;</a>
   </div>
@@ -80,14 +81,13 @@
 
 <section class="h-band">
   <div class="h-wrap h-section">
-    <h2>开始用</h2>
+    <h2>运行内测版示例</h2>
     <div class="h-steps">
-      <div><div class="h-step">1. 创建项目</div><div class="h-chat h-multi">npx bedrock-cui create my_ui
-cd my_ui
-npm install</div><p>会得到一个带示例小书的附加包项目。</p></div>
-      <div><div class="h-step">2. 在浏览器里预览</div><div class="h-chat">npm run dev</div><p>改界面文件，预览会跟着刷新，静态检查也会给出提示。</p></div>
-      <div><div class="h-step">3. 构建附加包</div><div class="h-chat">npm run build</div><p>生成资源包和行为包，在游戏里启用就能用。</p></div>
+      <div><div class="h-step">1. 编译源码</div><div class="h-chat">npm ci</div><p>准备 Node.js 24，在源码仓库根目录执行。安装依赖时会编译框架。</p></div>
+      <div><div class="h-step">2. 准备预览贴图</div><div class="h-chat h-multi">node scripts/fetch-vanilla-textures.mjs</div><p>准备好原版界面资源后，多个示例可以共用。</p></div>
+      <div><div class="h-step">3. 打开活动公告</div><div class="h-chat h-multi">npm run example -- notice_board</div><p>点“查看行程”展开说明，再点“报名”查看动作日志。</p></div>
     </div>
+    <a class="h-more" href="examples/choose.html">按操作选择示例 &gt;</a>
   </div>
 </section>
 

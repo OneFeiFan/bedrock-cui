@@ -4,8 +4,7 @@ import { compileExpr, isExpr } from '../core/expr.js'
 import type { Anim } from '../core/anim.js'
 import { Close, Tabs } from '../core/pageElements.js'
 import { slotReader, slotPrefix, type SlotData } from '../core/slotData.js'
-import type { ItemSource } from '../core/item.js'
-import { checkIdAux } from '../components/itemRenderer.js'
+import { checkIdAux, type ItemSource } from '../core/item.js'
 import { pageBuilder } from '../core/local.js'
 import { expandNavigation } from '../core/screen.js'
 import { walk, type RNode } from '../core/node.js'
@@ -134,7 +133,9 @@ export class SlotGrid extends Panel {
         this.setAnchor(Anchor.TOP_LEFT).setSize(columns * cell, rows * cell)
     }
 
+    /** 横向与纵向间距，单位为像素，默认均为 0。 */
     get gap(): readonly [number, number] { return this.spacing }
+    /** 单格的像素边长，默认 18，须为正整数。 */
     get cellSize(): number {
         const [w, h] = this.size?.toJSON() ?? []
         const [x, y] = this.spacing
@@ -154,7 +155,9 @@ export class SlotGrid extends Panel {
         this.spacing = [x, y]
         return this.setCellSize(side)
     }
+    /** 整组共用的格底贴图，未设置时沿用原生外观。 */
     get slotBackground(): Texture | undefined { return this.background }
+    /** 用贴图路径或 Texture 设置整组格底。 */
     setBackground(texture: Texture | string): this {
         this.background = Texture.from(texture)
         return this
@@ -368,10 +371,13 @@ function nativeBody(body: Panel, name: string, id: string, ns: string, collectio
     const root = snapshotRoot(body, name)
     const sources = new Map<string, {fields: Set<string>, mirrors: RNode[]}>()
     const cells = new Map<string, Json>()
-    const key = slotPrefix + id + (name === 'body' ? '_classic_' : '_pocket_')
+    const profile = name === 'body' ? 'classic' : 'pocket'
+    const key = slotPrefix + id + '_' + profile + '_'
+    const target = collection === 'container_items' ? '国际版方块' : collection === 'netease_container' ? '网易方块' : '网易独立'
+    const context = `${target}容器 ${id}/${profile}`
     walk([root], node => {
         if ((node.type === 'button' && !node.props.cuiClose) || node.props.collection === 'form_buttons')
-            throw new Error(node.path + '：原生容器不能派发表单按钮事件或读取表单数据')
+            throw new Error(`${context}/${node.path}：原生容器不能派发表单按钮事件或读取表单数据。切换显示可用 local，提交表单动作请用 defineUI`)
         if (node.type === 'raw' && node.props.json.$item_collection_name === collection &&
             ['common.container_item','common.pocket_ui_container_item'].includes(node.props.template))
             cells.set(key + node.props.json.collection_index, node.props.json)
@@ -388,7 +394,7 @@ function nativeBody(body: Panel, name: string, id: string, ns: string, collectio
             }
             if (globals.some(key => key === '#form_text' || key === '#title_text' || key.startsWith('#form_button_')) ||
                 collections.some(c => c.collection === 'form_buttons'))
-                throw new Error(node.path + '：原生容器不能读取表单数据')
+                throw new Error(`${context}/${node.path}：原生容器不能读取表单数据。显示槽位数据请用 slot(i)`)
         }
     })
     for (const [control, {fields, mirrors}] of sources) {
@@ -466,7 +472,7 @@ export function compileContainer(page: ContainerPage, target: ContainerTarget, h
         throw new Error(target + ' 容器工作区容量应为 1–' + max)
     const hopper = page.hopper
     if (hopper !== undefined && (!netease || standalone))
-        throw new Error('漏斗权限仅适用于网易方块容器，当前目标无法执行该规则')
+        throw new Error(`${target}/${host} ${id}.hopper：漏斗权限仅适用于网易方块容器。请单独给网易方块设置规则，当前目标无法执行该规则`)
     const ns = (standalone ? 'cui_ui_container_' : 'cui_container_') + id
     const collection = standalone ? 'netease_ui_container' : netease ? 'netease_container' : 'container_items'
     // 原生目标每格都有独立的集合上下文，分组不改变槽号。

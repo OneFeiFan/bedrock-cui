@@ -14,7 +14,7 @@
 | `collection-through-toggle` | 开关内部读取开关之外的表单按钮数据（使用 props 时由 bedrock-cui 在控件处读取，不会出现）。 |
 | `duplicate-name` | 同一父控件中存在同名的子控件。 |
 | `glyph-sheet` | 字形图标的墨迹与贴图不符；说明中给出正确的值。 |
-| `inline-icon-in-label` | `InlineIcon` 用在了 `Label` 中。行内图标只能用在 `Text` 中。 |
+| `inline-icon-in-label` | `Label` 无法显示 `icon()` 的行内图标。请用 `Text` 排版图文。 |
 | `toggle-index` | 开关序号不是非负整数。 |
 | `toggle-name-unique` | 两个开关同名。开关按名称读取状态，名称必须在整个界面中唯一。 |
 

@@ -1,3 +1,4 @@
+// 国际版表单。用 Tabs 在本地翻书，在 main.mjs 中接入 Sapdon。
 import { defineConfig } from 'bedrock-cui'
 import book from './ui/book.screen.mjs'
 

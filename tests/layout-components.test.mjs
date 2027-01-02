@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-    Align, Anchor, Button, Column, Grid, ItemRenderer, Justify, Label, Page,
-    Panel, Row, Size, compileNamespace, defineUI, finalize, findBox, layout,
-} from 'bedrock-cui'
+import { Align, Anchor, Button, Column, Grid, ItemRenderer, Justify, Label, Page, Panel, Row, Size, defineUI } from 'bedrock-cui'
+import { compileNamespace } from '../dist/mc/compile.js'
+import { finalize } from '../dist/core/element.js'
+import { findBox, layout } from '../dist/layout/engine.js'
 import { CuiApp } from 'bedrock-cui/node'
 import { compileNeteaseScreen } from 'bedrock-cui/netease'
 import config, { gallery } from '../examples/layout_gallery/cui.config.mjs'

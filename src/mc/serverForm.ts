@@ -1,5 +1,5 @@
 /**
- * 挂载方式（改写原版 third_party_server_screen / main_screen_content、按表单标题显示自定义界面）借鉴自 sapdon 的 serverFormUI
+ * 挂载方式（改写原版 third_party_server_screen / main_screen_content、按表单标题显示自定义界面）借鉴自 Sapdon 的 serverFormUI
  * （https://github.com/Meteage/sapdon，MIT，Copyright (c) 2025 Meteage）。
  * 把界面挂到原版服务端表单上（ActionFormData）：与 sapdon ServerFormUI 同一套挂法（真机验证）——
  *   server_form.json：主内容区插入表单工厂（long_form → @命名空间.root）；标题以前缀开头时隐藏原版长表单
@@ -51,7 +51,7 @@ export interface ServerFormOptions extends CompileOptions {
     panels?: ServerFormPanel[]
     /**
      * 屏幕进出场动画（缺省 false = 去掉）：服务端翻页每次重开表单都会滑入（真机 1.4.0）。
-     * 去掉的写法与 sapdon 相同（真机验证）：重定义 third_party_server_screen，动画换成不位移的等待。
+     * 去掉的写法与 Sapdon 相同（真机验证）：重定义 third_party_server_screen，动画换成不位移的等待。
      * ⚠️ 作用于所有服务端表单（包括别的附加包的）。
      */
     screenAnimation?: boolean
@@ -98,7 +98,8 @@ export function serverForm(options: ServerFormOptions): ServerFormFiles {
         ],
     }).setName('router').setSize(Size.full()).setAnchor(Anchor.TOP_LEFT)
     // 静态界面：直接放在根下，按「标题包含 panelId」显示（与 1.5.4 相同）
-    const statics: Element[] = panels.filter((p) => !p.routed).map((p) => new Panel().setSize(Size.full()).setVisible(form.title.contains(p.panelId)).add(p.content))
+    const wrappers = panels.map(() => new Panel().setSize(Size.full()))
+    const statics = panels.flatMap((p, i) => p.routed ? [] : [wrappers[i].setVisible(form.title.contains(p.panelId))])
     // 静态界面按「标题包含 panelId」显示：panelId 不能是别的界面标题的一部分
     for (const p of panels) {
         if (p.routed) continue
@@ -108,19 +109,27 @@ export function serverForm(options: ServerFormOptions): ServerFormFiles {
     const screens: Record<string, Element> = { root: new Panel().setSize(Size.full()).setVisible(form.title.contains(prefix)).add(...statics, ...(routes.length ? [router] : [])) }
     panels.forEach((p, i) => {
         if (!p.routed) return
-        const screen = new Panel().setSize(Size.full()).add(p.content)
+        const screen = wrappers[i]
         for (const [k, v] of Object.entries(p.routes?.base ?? {})) screen.setVariable(k, v)
         screens[routeId(i)] = screen
     })
     // binding_condition: always 只给路由界面（静态界面保持 1.5.4 的输出）
-    const { json, issues } = compileNamespace(options.namespace, screens, { ...options, alwaysRoots: Object.keys(screens).filter((k) => k !== 'root') })
+    // 外层面板只在本次编译中使用。出错时也归还调用方的根控件，不拆除已有的父子关系。
+    let result: CompileResult
+    try {
+        panels.forEach((p, i) => wrappers[i].add(p.content))
+        result = compileNamespace(options.namespace, screens, { ...options, alwaysRoots: Object.keys(screens).filter((k) => k !== 'root') })
+    } finally {
+        panels.forEach((p, i) => wrappers[i].remove(p.content))
+    }
+    const { json, issues } = result
     Object.assign(json, derived)
     const hook = {
         namespace: 'server_form',
         main_screen_content: {
             // 原版 main_screen_content 是 size [0, 0]（屏幕中央的一个点；原版表单都是定尺寸、居中挂在上面）。
             // 主内容区与工厂面板都要铺满屏幕（100%、左上锚点），根面板里的百分比尺寸才按屏幕算——真机 1.14.0：
-            // 之前工厂面板没写尺寸（sapdon 沿用），根面板是 0×0，定尺寸的书看起来正常，百分比布局全部塌成 0（与 @bedrock-core 的挂法对照修正）
+            // 之前工厂面板没写尺寸（Sapdon 沿用），根面板是 0×0，定尺寸的书看起来正常，百分比布局全部塌成 0（与 @bedrock-core 的挂法对照修正）
             size: ['100%', '100%'],
             modifications: [{
                 array_name: 'controls', operation: 'insert_back',

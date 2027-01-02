@@ -1,64 +1,41 @@
-# 简介
+# 选普通页面还是原生容器
 
-## 什么是 bedrock-cui
+做材料目录时，玩家点一格查看配方。做储物箱时，玩家要把物品拖进背包。两种界面都能画出物品格，但只有后者需要游戏管理真实库存。先决定玩家松开鼠标时要发生什么，再写页面。
 
-用 JavaScript 函数组合控件，CUI 将它们编译成 Minecraft 基岩版的 JSON UI。你可以先在浏览器里调好排版和交互，再接入游戏脚本。
+## 先选交互方式
 
-例如，下面这张欢迎卡片可以放进公告页，也可以作为任务详情的一部分。
+| 玩家要做什么 | 用什么 | 操作由谁完成 |
+|---|---|---|
+| 看公告、翻书、展开说明 | [defineUI](screens.md) 和 `local` 或 [Tabs](tabs.md) | 游戏客户端切换已经加载的内容 |
+| 选择配方、报名、确认购买 | `defineUI` 和 `actions` | 脚本接收动作，项目检查条件并返回结果 |
+| 拖动地图、窗口或便签 | [Draggable](dragging.md) | 客户端改变控件位置，库存不变 |
+| 从背包拖入物品、分堆、合堆 | [原生容器](container.md)的 `Slot` 和 `SlotGrid` | 游戏引擎处理真实槽位和物品转移 |
 
-```js preview=card 220x120
-import { Anchor, Color, Image, Label, Panel, Paragraph, Size } from 'bedrock-cui'
+例如，点选材料只需要 `ItemCell` 显示物品并提交编号。换成原生 `Slot` 后，玩家就能对绑定的库存格操作。能否放入、取出或被漏斗搬运，要看目标平台的[库存权限](container.md#限制漏斗)。
 
-const card = new Panel().setSize(200, 100)
-card.add(
-    new Image('textures/ui/dialog_background_opaque').setSize(Size.full()),
-    new Label('欢迎').setColor(Color.hex('#3c2814')).setAnchor(Anchor.TOP_CENTER).setOffset(0, 8),
-    new Paragraph('正文按给定的宽度折行。', 180).setAnchor(Anchor.TOP_LEFT).setOffset(10, 26),
-)
-```
+## 两端能共用什么
 
-## 从控件到页面
+CUI 用 JavaScript 组合控件，构建时生成基岩版 JSON UI。国际版最低支持 **26.70**。网易按项目使用的 ModSDK 接口选择版本。经典版和携带版是两种布局，与发行平台分开选择。
 
-把卡片放进 `Page`，用 [`defineUI`](screens.md) 声明页面。两端共用的页面通过 `props` 接收数据，通过 `actions` 把操作交给项目脚本。普通页面可以直接打开，无需绑定方块或实体。
+| | 国际版普通页面 | 网易普通页面 | 两端原生方块容器 |
+|---|---|---|---|
+| 项目登记 | `screens` | `screens` | `containers` |
+| 页面声明 | `defineUI` 的 `page` | 同一份 `page`，可另写 `pocket` | `ContainerPage` 或 `defineContainer`，两端都可分别排布经典版和携带版 |
+| 打开入口 | 行为包调用 `screen.open(player, data)` | 客户端注册后调用 `PushScreen` | 玩家与已接入的方块交互 |
+| 点击业务按钮 | `screen.on` 接收，提交当前表单 | `OnAction` 接收，画布保持打开 | 可使用本地开关。两端尚无通用的业务按钮回调 |
+| 更新内容 | [JS 数据更新](interaction.md#脚本数据自动更新)后按策略重显表单 | `PatchCuiData` 更新当前画布 | [读取真实槽位](container.md#读取真实槽位)显示数量、耐久等引擎数据 |
+| 原生物品拖放 | 不支持 | 不支持 | 支持 |
 
-做任务列表时，可以按玩家的操作来决定数据放在哪里。
+网易另有[独立原生容器](container.md#网易独立原生容器)，使用玩家共享的 UI 槽。国际版正式版没有对应入口。需要机器独立保存物品时，选方块容器。
 
-| 玩家操作 | 实现方式 |
-|---|---|
-| 浏览任务 | 用函数组合卡片，通过 `props` 传入标题和内容。参见[控件与组件树](elements.md)和[尺寸与位置](layout.md)。 |
-| 展开详情、切换分类 | 用 [`local`](interaction.md#本地开关) 或 [`Tabs`](tabs.md) 切换已加载的内容，客户端直接响应。 |
-| 领取奖励 | 用按钮触发 `actions` 中的动作，项目脚本核对任务进度、发放奖励并返回结果。 |
-| 查看新的进度 | 国际版表单在下次显示或重新打开时更新。网易可用 `PatchCuiData` 更新当前画布。参见[两端怎么选](netease.md#两端怎么选)。 |
+## 同一台机器需要两种交互
 
-国际版还可以用 `state`、`computed` 和 `methods` 管理页面逻辑。[脚本数据自动更新](interaction.md#脚本数据自动更新)可以合并刷新，已打开的国际版表单仍需重新显示才能呈现新数据。
+可以把槽号和排布声明一次。原生工作区直接使用槽位，普通选择页用 [renderSlots](container.md#在普通页面中复用布局) 把每格换成按钮。这样能共用位置和编号，确认按钮、业务进度和真实库存各自按运行环境接入。
 
-需要拖动画布或卡片时，用 [Draggable](dragging.md)。需要玩家从背包拖入物品、分堆或合堆时，用 [ContainerPage 和原生槽位](container.md)，由游戏处理库存交互。
+查看[共用组件清单](container.md#两种页面共用哪些组件)可以判断哪些布局、图文和本地开关能直接复用。国际版方块的自定义资源包布局仍需按目标游戏版本核对。
 
-::: tip 预备知识
-文档默认读者已了解 JavaScript（ES 模块与类）以及基岩版附加包的基本结构（资源包、行为包、脚本 API）。相关资料：[MDN JavaScript 指南](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Guide)、[Minecraft 创作者文档](https://learn.microsoft.com/minecraft/creator/)。
-:::
+## 从哪里开始
 
-## 预览与静态检查
-
-浏览器预览按游戏的排版规则绘制：字形点阵、字宽、折行和同一层内的绘制顺序均与 PC 及安卓设备的实际显示核对过。修改界面后预览自动刷新；界面的逻辑在浏览器中运行，动画按时间播放，不需要每次进入游戏。
-
-静态检查在构建时进行，报告文字越出边界、文字互相重叠、文字被同一层的图片遮挡、仅在手机上出现的折行问题等，并给出控件路径和偏差的像素数。
-
-这些检查所依据的游戏行为见[真机规则](reference/rules.md)。
-
-## 使用方式
-
-- 新建项目时，运行 `npx bedrock-cui create <名字>` 生成带示例界面的 SAPDon 项目。
-- 已有 SAPDon 项目可以在构建入口调用 [`useSapdon()`](sapdon.md)，让界面和其他内容一起打包。
-- 自己管理构建流程时，用 `CuiApp.fromConfig(config)` 读取配置。调用 `compile()` 生成国际版界面，调用 [`compileNetease()`](netease.md) 生成网易画布和 Python 绑定。
-
-配置文件默认是 `cui.config.mjs`。运行 `bedrock-cui dev` 可以在浏览器里预览页面。
-
-## 学习路径
-
-- [工作原理](how-it-works.md)：原版的服务端表单是什么，bedrock-cui 怎样在它上面显示界面。
-- [快速上手](quick-start.md)：创建项目、在浏览器中预览、构建并在游戏中打开。
-- 搭建界面：从[控件与组件树](elements.md)开始，介绍控件、布局、文字与图片。
-- 界面文件：从[界面文件](screens.md)开始，介绍数据、逻辑、页面、动画与计时显示。
-- 工具：[浏览器预览](preview.md)、[静态检查](lint.md)、[构建与打包](packaging.md)。
-- 参考：[各模块的 API](reference/api-core.md)、[静态检查规则](reference/lint.md)与[真机规则](reference/rules.md)。
+- 想先看到一个能点的页面，按[快速上手](quick-start.md)打开活动公告。
+- 已有项目，先看[项目配置与编译](project.md)，再选 [Sapdon](sapdon.md) 或自己的构建脚本。
+- 想对照真实代码，按[需要的操作挑示例](examples/choose.md)。预览适合检查布局、槽号和动作，物品转移要在游戏里验收。

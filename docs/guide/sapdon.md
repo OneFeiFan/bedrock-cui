@@ -1,22 +1,21 @@
-# 在 sapdon 中使用
+# 在 Sapdon 中使用
 
-bedrock-cui 通过 [sapdon](https://github.com/Meteage/sapdon) 构建附加包。本节介绍在已有的 sapdon 项目中接入 bedrock-cui 的步骤，以及接入之后构建时发生的事。
+bedrock-cui 通过 [Sapdon](https://github.com/Meteage/sapdon) 构建附加包。本节介绍在已有的 Sapdon 项目中接入 bedrock-cui 的步骤，以及接入之后构建时发生的事。
 
 ## 两种方式
 
-- **新建项目**：`npx bedrock-cui create <名字>` 生成的就是一个 sapdon 项目，已经配置好，见[快速上手](quick-start.md)。
-- **已有的 sapdon 项目**：按本节的步骤接入。
+新项目按[快速上手](quick-start.md#创建项目)创建，模板已经登记了两页小书。已有项目按下面的步骤接入。
 
-sapdon 负责项目结构、清单、UUID、脚本打包与部署，bedrock-cui 负责界面与预览。
+Sapdon 负责项目结构、清单、UUID、脚本打包与部署，bedrock-cui 负责界面与预览。
 
 下文默认构建国际版服务端表单。网易工程请看[登记网易画布](#登记网易画布)，两种目标使用同一个 `useSapdon()` 入口。
 
 ## 接入已有的项目
 
-安装 bedrock-cui：
+先按[快速上手](quick-start.md#运行仓库里的示例)编译框架。假设项目目录与 `bedrock-cui` 源码目录同级，在项目根目录安装本地构建。
 
 ```bash
-npm install bedrock-cui
+npm install --install-links ../bedrock-cui
 ```
 
 在项目根目录添加配置 `cui.config.mjs`：
@@ -40,13 +39,13 @@ import { UISystemRegistry } from '@sapdon/ui'
 import { useSapdon } from 'bedrock-cui/node'
 import config from './cui.config.mjs'
 
-// ……项目中其他 sapdon 内容的登记
+// ……项目中其他 Sapdon 内容的登记
 
 useSapdon(config, { GRegistry, UISystemRegistry, addPacketResolver })
 registry.submit()
 ```
 
-`addPacketResolver` 可以省略：传入时，bedrock-cui 编译出的 JSON UI 文件写成紧凑的 JSON；省略时由 sapdon 按缩进写出，内容相同，但文件大得多（嵌套很深的组件树中，缩进约占八成）。
+`addPacketResolver` 可以省略：传入时，bedrock-cui 编译出的 JSON UI 文件写成紧凑的 JSON；省略时由 Sapdon 按缩进写出，内容相同，但文件大得多（嵌套很深的组件树中，缩进约占八成）。
 
 行为包脚本的写法与新建的项目相同：
 
@@ -61,18 +60,24 @@ book.open(player)
 
 ## useSapdon 做的事
 
-`useSapdon()` 在 sapdon 注册表的提交前钩子中执行：
+`useSapdon()` 登记提交前钩子，提交时只编译所选目标。配置了 `netease` 时，使用[网易画布](#登记网易画布)的编译路径，跳过国际版表单构建。未配置时，钩子为国际版执行以下步骤。
 
 - 编译界面，输出静态检查结果，存在错误时构建失败；
-- 将编译出的 JSON UI 文件登记到注册表，与 sapdon 的其他界面合并；
-- 将 `cui.generated.js` 与其类型声明写入配置的 `scripts` 目录（默认为 `scripts/`）；
+- 将编译出的 JSON UI 文件登记到注册表，与 Sapdon 的其他界面合并；
+- 有普通页面时，将 `cui.generated.js` 与其类型声明写入配置的 `scripts` 目录（默认为 `scripts/`）；
 - 将字形图写入 `res/`。
 
 `cui.generated.js` 与 `cui.generated.d.ts` 每次构建时重新生成，可以加入 `.gitignore`。
 
+## 登记原生容器
+
+把页面放进 [containers](container.md#在项目里登记容器)。只含容器的项目，国际版省略 `netease`，网易填写 `netease: {}` 即可。混合项目有网易普通画布时仍需指定 `scriptDir`。
+
+`useSapdon` 会登记目标平台的界面和贴图。方块标识、行为包和库存仍由项目管理。可以用返回的 `app.compileContainers(target).blocks` 取得方块配置和可选的服务端模块。已有国际版 `ui/_ui_defs.json` 时传入 `UISystemRegistry` 合并清单。其他包已经登记了同名界面时，先解决文件冲突再构建。
+
 ## 登记网易画布
 
-使用含网易适配器的 CUI 源码构建。把 `defineUI` 页面放进 `screens`，在 `netease.scriptDir` 填行为包内的 Python 包目录。下面的代码放在 SAPDon 4 的构建入口。项目同时登记物品、方块时，把唯一一次 `registry.submit()` 留到最后。
+使用含网易适配器的 CUI 源码构建。把 `defineUI` 页面放进 `screens`，在 `netease.scriptDir` 填行为包内的 Python 包目录。下面的代码放在 Sapdon 4 的构建入口。项目同时登记物品、方块时，把唯一一次 `registry.submit()` 留到最后。
 
 ```js
 import { GRegistry, addPacketResolver, registry } from '@sapdon/core'
@@ -113,4 +118,4 @@ const { ui, python, textures } = CuiApp.fromConfig(config).compileNetease()
 
 - 不应同时使用 `@sapdon/ui` 中的服务端表单界面（`ServerFormUI`、`SapdonFormUI`、`SapdonGuideBook`）。它们与 bedrock-cui 都改写 `ui/server_form.json`，构建时报错。
 
-bedrock-cui 依赖 sapdon 4。完整的示例见仓库的 `examples/sapdon-project`。
+bedrock-cui 依赖 Sapdon 4。完整的示例见仓库的 `examples/sapdon-project`。

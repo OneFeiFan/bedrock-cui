@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Label, Panel, Size } from '../dist/index.js'
-import { Pages, form } from '../dist/internal.js'
+import { Button, Image, Label, Panel, Size, defineUI, local } from 'bedrock-cui'
+import { Pages, form, CollectionItem, pagingButtons, FormButton } from 'bedrock-cui/internal'
+import { compileNamespace } from '../dist/mc/compile.js'
 import { CuiApp } from '../dist/node/index.js'
 
 /** 两页的小书：服务端翻页箭头 + 原地不动 */
@@ -23,7 +24,7 @@ test('CuiApp.compile：每个界面的翻页路由自动导出；一个界面里
     assert.throws(() => new CuiApp('x').screen('cui_ui:x', new Panel().add(book(), book())).compile(), /两组|2 组/)
 })
 
-test('CuiApp.useSapdon：提交前钩子里登记界面 JSON（_ui_defs 交给 UISystemRegistry 合并），路由表模块与类型声明写进脚本目录；与 sapdon 的服务端表单界面冲突时报错', () => {
+test('CuiApp.useSapdon：提交前钩子里登记界面 JSON（_ui_defs 交给 UISystemRegistry 合并），路由表模块与类型声明写进脚本目录；与 Sapdon 的服务端表单界面冲突时报错', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cui-sapdon-'))
     const hooks = [], registered = [], defs = []
     const sapdon = {
@@ -38,11 +39,10 @@ test('CuiApp.useSapdon：提交前钩子里登记界面 JSON（_ui_defs 交给 U
     assert.deepEqual(defs, ['ui/demo.json', 'ui/server_form.json'])
     assert.match(fs.readFileSync(path.join(dir, 'scripts', 'cui.generated.js'), 'utf8'), /import\('bedrock-cui'\)\.ServerPaging/, '类型取自公开入口（bedrock-cui/runtime/server-pages 已移除）')
     assert.match(fs.readFileSync(path.join(dir, 'scripts', 'cui.generated.d.ts'), 'utf8'), /export declare const paging: Record<string, ServerPaging>/)
-    assert.throws(() => hooks[0]([{ name: 'server_form', root: 'resource', path: 'ui/' }]), /同时用了 sapdon 的服务端表单界面/)
+    assert.throws(() => hooks[0]([{ name: 'server_form', root: 'resource', path: 'ui/' }]), /同时用了 Sapdon 的服务端表单界面/)
 })
 
 test('form.buttonTexture：图片贴图绑定表单按钮的图标，照原版 server_form.json 编译（贴图与文件系统直接覆盖、空或加载中时隐藏）；集合项之外报错', async () => {
-    const { CollectionItem, Image, Panel, compileNamespace, form, pagingButtons } = { ...(await import('../dist/index.js')), ...(await import('../dist/internal.js')) }
     const root = new Panel().setSize(100, 40).add(form.button(3).setSize(16, 16).add(new Image(form.buttonTexture).setName('icon').setSize(16, 16)))
     const r = compileNamespace('t', { root })
     const json = JSON.stringify(r.json ?? r)
@@ -56,7 +56,6 @@ test('form.buttonTexture：图片贴图绑定表单按钮的图标，照原版 s
 })
 
 test('form.button(n)：表单的第 n 个按钮——返回 form_buttons 集合第 n 项的容器，内部可读按钮的文字与图标；本身不可点击', async () => {
-    const { CollectionItem, FormButton, Label, Panel, compileNamespace, form } = { ...(await import('../dist/index.js')), ...(await import('../dist/internal.js')) }
     const item = form.button(2)
     assert.ok(item instanceof CollectionItem)
     assert.ok(!(item instanceof FormButton), '不是可点击的 FormButton')
@@ -82,7 +81,6 @@ test('checkScripts 项目模式：目录中有 cui.config.mjs 时原地检查 sc
 
 test('useSapdon：给出 addPacketResolver 时，认领 bedrock-cui 的界面文件，以紧凑的 JSON 文本写出', async () => {
     const { CuiApp } = await import('../dist/node/index.js')
-    const { Panel } = await import('../dist/index.js')
     let hook, resolver
     const registered = []
     const sapdon = {
@@ -101,4 +99,33 @@ test('useSapdon：给出 addPacketResolver 时，认领 bedrock-cui 的界面文
         assert.ok(!out.consumed.includes(other), '别的注册项不认领')
         assert.deepEqual(JSON.parse(out.files.find((f) => f.name === 'n').data), registered.find((e) => e.name === 'n').data)
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('混合登记保留路由顺序，只有 defineUI 占用本地开关编号', () => {
+    const create = id => defineUI({ id, page: () => new Button().onClick(local(false).toggle).setSize(16, 16) })
+    const raw = new Panel().setSize(12, 12)
+    const a = create('cui_ui:first'), b = create('cui_ui:last')
+    const app = CuiApp.fromConfig({ namespace: 'mixed', screens: {
+        [a.id]: a, 'cui_ui:book': { build: book, routed: true },
+    } }).screen('cui_ui:raw', raw).addScreen(b)
+    const compiled = app.compile()
+    assert.equal(raw.parent, undefined)
+    assert.deepEqual(Object.keys(compiled.screens), [a.id, b.id])
+    const json = compiled.files['ui/mixed.json']
+    assert.ok(json.screen_1)
+    assert.match(JSON.stringify(json), /cui_local_s1_/)
+    assert.deepEqual(app.compile(), compiled)
+    assert.equal(raw.parent, undefined)
+})
+
+test('构建失败后释放表单临时父节点，不能拆走调用方已有的子控件', () => {
+    const raw = new Panel().setSize(10, 10), child = new Label('owned')
+    const owner = new Panel().add(child)
+    const app = new CuiApp('mixed').screen('cui_ui:raw', raw).screen('cui_ui:child', child)
+    assert.throws(() => app.compile(), /父元素/)
+    assert.equal(child.parent, owner)
+    assert.equal(raw.parent, undefined)
+    owner.remove(child)
+    assert.ok(app.compile().files['ui/mixed.json'])
+    assert.equal(child.parent, undefined)
 })

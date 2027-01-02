@@ -6,91 +6,38 @@
 [![docs](https://github.com/OneFeiFan/bedrock-cui/actions/workflows/docs.yml/badge.svg)](https://onefeifan.github.io/bedrock-cui/)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-用纯 JavaScript 编写 Minecraft 基岩版的 JSON UI。用函数组合控件，给页面传入数据，把玩家操作交给项目脚本。CUI 负责布局、数据绑定、浏览器预览和编译。
+用纯 JavaScript 编写 Minecraft 基岩版 JSON UI。CUI 负责组件布局、数据绑定、预览和编译，项目脚本负责玩法与库存规则。
 
 > A JavaScript framework for Minecraft Bedrock JSON UI with browser preview and build-time checks. Documentation is in Chinese.
 
-用 `defineUI` 写一份页面，通过 `props` 接收数据，通过 `actions` 通知脚本。同一份页面可以编译成国际版服务端表单和网易 ModSDK 画布。展开说明、切换选项卡等操作由客户端完成。
+**内测版**。下面的命令使用当前仓库源码。国际版最低支持 **26.70**，网易按项目所需的 ModSDK 接口选择版本。
 
-国际版最低支持 **26.70**。网易版按 ModSDK 接口和项目配置选择版本，独立设置引擎下限。已有项目的清单设置见[构建与打包](docs/guide/packaging.md#最低游戏版本)。
+## 先运行一个例子
 
-## 从示例开始
+准备 Node.js 24，在仓库根目录执行以下命令。
 
-[全部 13 组示例](examples/README.md)使用仓库中的 CUI，包含尚未发布到 npm 的功能。在仓库根目录执行 `npm ci`、`npm run build` 和 `node scripts/fetch-vanilla-textures.mjs`。运行 `npm run dev` 可打开[九页示例包](examples/cui_toggle_test/README.md)。其他示例的预览命令和容器包构建方法见示例索引。
+```sh
+npm ci
+node scripts/fetch-vanilla-textures.mjs
+npm run example -- notice_board
+```
 
-| 想做什么 | 示例 | 开发手册 |
+打开终端显示的地址。点“查看行程”只会展开公告，点“报名”才在日志中出现 `join`。在右侧勾选 `joined` 并更新数据，可以模拟报名成功。完整操作见[快速上手](docs/guide/quick-start.md)。
+
+运行 `npm run example` 列出[全部 13 组示例](examples/README.md)。停止当前预览后，把 `notice_board` 换成其他目录名即可。旧日成就需另行准备资源。
+
+## 选择页面
+
+| 要做什么 | 从哪里开始 | 对照示例 |
 |---|---|---|
-| 做活动公告，展开行程后再报名 | [notice_board](examples/notice_board/cui.config.mjs) | [用函数组合页面](docs/guide/screens.md#页面函数) |
-| 在客户端展开说明、切换选项，确认时才通知脚本 | [local_catalog](examples/local_catalog/cui.config.mjs) | [本地交互和数据更新](docs/guide/interaction.md) |
-| 做跨格、自动换行的方块图鉴 | [layout_gallery](examples/layout_gallery/cui.config.mjs) | [网格](docs/guide/components/grid.md)和[行列布局](docs/guide/components/row-column.md) |
-| 在国际版与网易共用页面数据和动作 | [shared_page](examples/shared_page/cui.config.mjs) | [两端如何共用页面](docs/guide/netease.md#和国际版共用页面) |
-| 让列表自动补位，在脚本中排版图文 | [live_recipe](examples/live_recipe/cui.config.mjs) | [Flow](docs/guide/components/grid.md#跳过空项) 和 [RichText](docs/guide/components/text.md#运行时图文) |
-| 在配方文字里插入附加包图标 | [item_icons](examples/item_icons/cui.config.mjs) | [物品外观](docs/guide/components/item-renderer.md#显示附加包里的物品) |
-| 同时切换大图、行内图标和物品格 | [dynamic_icons](examples/dynamic_icons/cui.config.mjs) | [运行时切换图标](docs/guide/components/item-renderer.md#运行时切换图标) |
-| 原生容器和普通页面复用槽位布局 | [native_container](examples/native_container/cui.config.mjs) | [复用槽位布局](docs/guide/container.md#在普通页面中复用布局) |
-| 在项目脚本中处理两次点选 | [form_slots/preview](examples/form_slots/README.md) | [表单物品格](docs/guide/components/button.md#点选来源和目标) |
+| 公告、配方、菜单 | [defineUI](docs/guide/screens.md) 用 `props` 接收数据，用 `actions` 提交操作 | [两端共用的材料页](examples/shared_page/cui.config.mjs) |
+| 选中、展开和翻页 | [local 和 Tabs](docs/guide/interaction.md) 在客户端切换内容 | [材料目录](examples/local_catalog/cui.config.mjs) |
+| 更新列表和进度 | [reactive](docs/guide/interaction.md#脚本数据自动更新) 跟踪 JS 字段，网易画布用 [PatchCuiData](docs/guide/netease.md) | [更新材料](examples/shared_page/bedrock.mjs) |
+| 真实背包、拖放、分堆和合堆 | [原生容器](docs/guide/container.md) 用 `Slot` 和 `SlotGrid` 绑定库存 | [十五格工作台](examples/native_container/cui.config.mjs) |
 
-浏览器用预览图或立方体占位，原生物品外观以游戏客户端为准。需要操作真实背包时，参考[方块容器和网易独立原生容器](docs/guide/container.md)和[十五槽示例](examples/native_container/page.mjs)。已有项目可以通过 [SAPDon](docs/guide/sapdon.md) 接入两端构建。
+普通页面可以编译成国际版表单和网易画布。原生容器可以复用排布和槽号。两者对按钮、进度和物品操作的支持范围见[选型对照](docs/guide/introduction.md)。
 
-## 快速开始
-
-需要 Node.js 22.12 或更高版本。
-
-```bash
-npx bedrock-cui create my_ui
-cd my_ui
-npm install
-npm run dev      # 在浏览器中预览
-npm run build    # 构建附加包；npm run pack 同时打包为 .mcaddon
-```
-
-试着写一个活动公告。玩家可以反复展开说明，点“报名”时才通知脚本。把下面的页面保存到 `ui/notice.screen.mjs`，在 `cui.config.mjs` 中导入它并加入 `screens` 数组。
-
-```js
-import { Button, ButtonStyle, Color, Image, Label, Page, Size, defineUI, local } from 'bedrock-cui'
-
-const ink = Color.hex('#303030')
-const style = new ButtonStyle({ default: Color.hex('#425348'), hover: Color.hex('#28652c') })
-
-export default defineUI({
-    id: 'cui_ui:notice',
-    props: { detail: { type: String, default: '在村庄广场集合' } },
-    actions: ['join'],
-    page({ detail, join }) {
-        const open = local(false)
-        return new Page().setSize(192, 84).add(
-            new Image('textures/ui/dialog_background_opaque').setSize(Size.full()).setKeepRatio(false),
-            new Label('村庄夜游').setRect(12, 10, 168, 12).setColor(ink),
-            new Label(detail).setRect(12, 30, 168, 12).setColor(ink).setVisible(open.value),
-            new Button().setRect(12, 52, 80, 20).setStyle(style).onClick(open.toggle).add(
-                new Label('展开说明').setVisible(open.value.not()),
-                new Label('收起说明').setVisible(open.value),
-            ),
-            new Button().setRect(100, 52, 80, 20).setStyle(style).onClick(join).add(new Label('报名')),
-        )
-    },
-})
-```
-
-国际版行为包在入口注册一次 `join` 回调。在项目自己的交互事件中调用 `showNotice(player)`。这里仅演示收到报名请求，实际报名条件和记录由项目处理。
-
-```js
-import './cui.generated.js'
-import notice from '../ui/notice.screen.mjs'
-
-notice.on('join', player => {
-    player.sendMessage('已收到报名请求')
-    notice.close(player)
-})
-
-export function showNotice(player) {
-    notice.open(player, { detail: '今晚在村庄广场集合' })
-}
-```
-
-网易端复用 `notice.screen.mjs`，通过 [`SetCuiData` 和 `OnAction`](docs/guide/netease.md) 传入说明、接收报名动作。需要在客户端切换多页内容时，见 [Tabs](docs/guide/tabs.md)。
-
-已有的 sapdon 项目也可以接入，见手册[在 sapdon 中使用](https://onefeifan.github.io/bedrock-cui/sapdon.html)。
+在同一份 [cui.config.mjs](docs/guide/project.md) 里用 `screens` 登记普通页，用 `containers` 登记原生容器。已有 [Sapdon](docs/guide/sapdon.md) 项目可把界面并入构建。
 
 ## 示例：旧日成就
 
@@ -102,13 +49,7 @@ export function showNotice(player) {
 
 ## 文档
 
-手册：<https://onefeifan.github.io/bedrock-cui/>
-
-- [快速上手](https://onefeifan.github.io/bedrock-cui/quick-start.html)：创建项目、预览、构建并在游戏中打开；
-- [界面文件](https://onefeifan.github.io/bedrock-cui/screens.html)：数据、逻辑与页面；
-- [工作原理](https://onefeifan.github.io/bedrock-cui/how-it-works.html)：原版的服务端表单，以及 bedrock-cui 怎样在它上面显示界面；
-- [组件](https://onefeifan.github.io/bedrock-cui/components/panel.html)：每个组件的示例与全部属性、方法；
-- [真机规则](https://onefeifan.github.io/bedrock-cui/reference/rules.html)：框架所依据的、在真机上测得的游戏行为。
+从[当前源码手册](docs/guide/index.md)查看教程、组件和 API。已部署的[在线手册](https://onefeifan.github.io/bedrock-cui/)提供可编辑的页面预览，内容随网站发布更新。
 
 ## 参与开发
 
@@ -116,7 +57,7 @@ export function showNotice(player) {
 
 ## 致谢
 
-- [sapdon](https://github.com/Meteage/sapdon)（MIT）：项目结构、构建与打包；服务端表单的挂载方式借鉴自它。
+- [Sapdon](https://github.com/Meteage/sapdon)（MIT）：项目结构、构建与打包；服务端表单的挂载方式借鉴自它。
 - [GNU Unifont](https://unifoundry.com/unifont/)（SIL OFL 1.1）：字距表与预览字形。
 - [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples)：原版界面定义，用于对照 JSON UI 的结构。
 

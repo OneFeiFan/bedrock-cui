@@ -1,4 +1,4 @@
-import { compileContainer, ContainerPage, defineContainer, Panel, ProgressBar, Slot, ItemCell, local, signal, Flow, RichText, defineUI, Page, Item, Button, Label, Grid, Text, icon, InlineIcon, ItemRenderer, Row, Align, Justify, type ScreenOptions } from 'bedrock-cui'
+import { reactive, defineConfig, compileContainer, ContainerPage, defineContainer, Panel, ProgressBar, Slot, ItemCell, local, signal, Flow, RichText, defineUI, Page, Item, Button, Label, Grid, Text, icon, ItemRenderer, Row, Align, Justify, type ScreenOptions } from 'bedrock-cui'
 
 defineUI({
     id: 'cui_ui:types',
@@ -132,7 +132,7 @@ defineUI({
 })
 new ItemRenderer('example:core')
 new Text(`合成 ${icon('example:core', 16)} + ${icon('textures/items/diamond')}`)
-InlineIcon.of('textures/items/diamond').texture.path
+icon('textures/items/diamond').texture?.path
 // @ts-expect-error 物品参数只接受名称、编号或页面属性
 new ItemRenderer({ name: 'example:core' })
 // @ts-expect-error 只支持 8 和 16 像素
@@ -177,3 +177,12 @@ defineUI({
     },
 })
 live.open({ id: 'user' }, { message: signal('请选择材料') })
+
+defineConfig({ namespace: 'test', netease: {}, containers: [reactiveBox, { page: reactiveBox, target: 'netease', host: 'standalone' }] })
+// @ts-expect-error 国际版正式版不提供独立原生容器
+defineConfig({ namespace: 'test', containers: [{ page: reactiveBox, target: 'bedrock', host: 'standalone' }] })
+const stock = reactive({ count: 0, cells: ['apple'] })
+stock.count++
+stock.cells.push('bread')
+// @ts-expect-error 代理保留字段的原始类型
+stock.cells.push(42)

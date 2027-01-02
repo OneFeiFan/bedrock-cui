@@ -28,6 +28,24 @@ node examples/native_container/build.mjs out-native
 
 要试不同尺寸的槽位，运行 `node examples/native_container/build.mjs out-wide --wide`。[宽版示例](../../examples/native_container/wide.mjs)用同一份 JS 生成两端的方块容器，经典界面为 248 × 202，携带版把中转和样本上下排列。两种示例共用方块和包标识，测试时只加载一套。宽版目前只做了离线验证。
 
+## 在项目里登记容器
+
+在 [项目配置](project.md#把两种页面登记在一起) 中写 `containers: [rack]`，两端都会编译方块容器。如果网易还需要单独打开这个布局，再加一项 `{ page: rack, target: 'netease', host: 'standalone' }`。两个宿主各自使用自己的库存。
+
+[十五格示例](../../examples/native_container/cui.config.mjs)同时登记了普通选择页、方块和网易独立容器。[构建脚本](../../examples/native_container/build.mjs)只取容器产物。项目根目录与配置文件同目录时，可以按下面的方式读取。
+
+```js
+import { CuiApp } from 'bedrock-cui/node'
+import config from './cui.config.mjs'
+
+const app = CuiApp.fromConfig(config, import.meta.dirname)
+const { files, textures, blocks, standalone, issues } = app.compileContainers('netease')
+const { block, server } = blocks.lab_bench
+const { screenName, slotCount } = standalone.lab_bench
+```
+
+`files` 和 `textures` 对应资源包路径，手动写出时把界面路径合入 `ui/_ui_defs.json`。把 `block` 合入已有方块，按需保存 `server` 模块。`screenName` 和 `slotCount` 用于网易独立容器。国际版改用 `app.compileContainers('bedrock')`，只读取 `blocks` 下的方块信息。同容量的方块会合并到一份路由文件。
+
 ## 方块容器能否收发机器数据
 
 在国际版 26.71 的方块容器里，可以用 `local()` 切换说明，也可以用 `slot(i)` 读取物品状态。要让合成按钮通知服务端、让机器进度驱动当前窗口，尚未验证出可用的正式版通道。请保留原有动作入口，不要让打开、刷新、放入物品或关闭容器触发配方。
@@ -39,11 +57,13 @@ node examples/native_container/build.mjs out-native
 | 国际版 | [服务端脚本](../../examples/native_container/channel/server.js)在开窗后轮流发送 5、25、50、75、100。检查窗口内的 TITLE、SUB、BAR 是否随之变化。关窗后查看 CLOSE 的发送次数、输入、快捷栏和脚本事件计数。计数有变化时，还要核对事件能否区分两个动作。 |
 | 网易版 | [界面代理](../../examples/native_container/channel/client.py)只绑定新增的两个按钮和读数。[服务端](../../examples/native_container/channel/server.py)收到一次点击才增加一次计数。Craft 只回显，Rail 让进度每半秒前进 5%。中途关窗再打开，应收到当前进度。请用经典和携带版分别核对。 |
 
-PC 国际版 26.71 经典布局的两轮实机对照中，服务端收到了[打开](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontaineropenedafterevent?view=minecraft-bedrock-stable)和[关闭](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontainerclosedafterevent?view=minecraft-bedrock-stable)事件。开窗期间发送了 66 轮和 33 轮，三个窗口内读数一直显示占位符。两次关窗时输入、快捷栏和脚本事件计数均为 0。测试所用的按钮标识和 HUD 绑定未能传递机器动作和进度。`Raw` 只能写入 JSON，不能替游戏注册事件。
+PC 国际版 26.71 经典布局的两轮实机对照中，服务端收到了[打开](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontaineropenedafterevent?view=minecraft-bedrock-stable)和[关闭](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/blockcontainerclosedafterevent?view=minecraft-bedrock-stable)事件。开窗期间发送了 66 轮和 33 轮，三个窗口内读数一直显示占位符。两次关窗时输入、快捷栏和脚本事件计数均为 0。测试所用的按钮标识和 HUD 绑定未能传递机器动作和进度。[Raw](components/raw.md) 只能写入 JSON，不能替游戏注册事件。
 
 网易示例目前仅通过离线模拟。进度按玩家保存在内存里，离线时清除。接入真实机器前，还要由服务端核对正在查看的方块、玩家权限和任务状态。不要把测试回显作为结算依据。
 
 ## 编写布局
+
+查构造参数、间距和格底设置时，见[原生槽位组件](components/slots.md)。下面直接编译单个布局，便于对照三个宿主的结果。
 
 下面用四个输入位置和一个独立位置组成五格容器。三个原生目标共用编号和布局。
 
@@ -64,17 +84,17 @@ console.log(bedrock.block, netease.block, standalone.screenName)
 ```
 
 - `ContainerPage(id, title, slotCount)` 的 `id` 在资源包内唯一，用小写字母开头，只含小写字母、数字和下划线。工作区默认宽 162，按每行九格计算高度。`setSize(宽, 高)` 只设置工作区。经典界面总宽为 `Math.max(162, 宽) + 14`，总高为 `高 + 116`，下方保留居中的原版背包。
-- `SlotGrid(起始槽号, 列数, 行数)` 从左到右逐行编号。`Slot(槽号)` 只画一格。每格默认 18 × 18。`setCellSize(边长)` 同时调整整组尺寸，`setGap(列间距, 行间距)` 省略第二项时两个方向使用相同间距。`setBackground(贴图)` 替换整组格底，贴图可以传路径或 `Texture`。
+- `SlotGrid(起始槽号, 列数, 行数)` 从左到右逐行编号。`Slot(槽号)` 只画一格。每格默认 18 × 18。`setCellSize(边长)` 同时调整整组尺寸，`setGap(列间距, 行间距)` 省略第二项时两个方向使用相同间距。`setBackground(贴图)` 替换整组格底，贴图可以传路径或 [Texture](images.md#image)。
 - 每个槽号必须出现一次。编译器按工作区内的实际位置检查重叠、越界、重复和缺号。不要隐藏槽位或让父控件裁掉它们，快捷转移仍可能向这些格子放入物品。
 
 ### 两种页面共用哪些组件
 
 | 需要做什么 | 普通页面与原生容器的用法 |
 |---|---|
-| 给槽位分组、对齐 | 两者都可用 `Panel`、`Row`、`Column`、`Grid` 和 `Stack`。用固定尺寸给槽位留足空间 |
-| 放图文与说明 | 两者都可用 `Label`、`Image`、`Paragraph`、`Text`、静态 `ItemRenderer`。用 `Scroll` 滚动说明，用 `Draggable` 移动便签，给真实槽位留出独立区域 |
-| 在当前界面切换内容 | 两者都可用 `local`、`ButtonStyle`、`Toggle` 和 `Tabs` 配合 `Link`。用 `Anim` 播放装饰动画 |
-| 显示进度 | 两者都可用 `ProgressBar(数值或本地表达式, 上限)`。原生容器没有表单的数据通道 |
+| 给槽位分组、对齐 | 两者都可用 [Panel、Grid 和 Stack](elements.md#控件)，也可用 [Row 和 Column](layout.md#弹性布局)。用固定尺寸给槽位留足空间 |
+| 放图文与说明 | 两者都可用[文字控件](text.md)、`Image`、静态 `ItemRenderer`。用 [Scroll](scroll.md) 滚动说明，用 [Draggable](dragging.md) 移动便签，给真实槽位留出独立区域 |
+| 在当前界面切换内容 | 两者都可用 `local`、`ButtonStyle`、[Toggle 和 Tabs](tabs.md) 配合 `Link`。用 [Anim](animation.md) 播放装饰动画 |
+| 显示进度 | 两者都可用 [ProgressBar](timers.md) 显示数值或本地表达式。原生容器没有表单的数据通道 |
 | 显示每一格 | 原生容器用 `Slot`、`SlotGrid` 绑定库存。普通页面通过 `renderSlots` 换成 `ItemCell` 等控件 |
 | 提交点击动作 | 在普通页面绑定 `Button` 或 `ItemCell`。原生容器编译时拒绝表单按钮和表单数据集合 |
 
@@ -115,7 +135,7 @@ const netease = compileContainer(box, 'netease')
 
 真实槽位必须始终可见。把 `Tabs`、可折叠内容、拖动和滚动区域放在槽位旁边。行列里的说明需要隐藏时，用固定尺寸的 `Panel` 包住说明，只切换里面的内容，避免挤动旁边的槽位。
 
-这个清单只反映当前窗口的选择，重新打开会回到初值。原生容器不接收表单的 `props`、`Timer`、`Router` 或服务端按钮。需要合成、开工等业务操作时，仍须单独确认宿主提供的事件和数据来源。
+这个清单只反映当前窗口的选择，重新打开会回到初值。原生容器不接收表单的 `props`、`Timer`、[Router](pages.md#写法) 或服务端按钮。需要合成、开工等业务操作时，仍须单独确认宿主提供的事件和数据来源。
 
 运行 `node examples/native_container/build.mjs lab-local --local` 生成[分拣清单示例](../../examples/native_container/local.mjs)。它和其他试验台示例使用同一组包标识，每次只加载一套。
 
@@ -211,7 +231,7 @@ const picker = defineUI({
 
 默认选中第 0 格。点其他格只在客户端切换高亮，物品留在原位。要立即通知脚本，可声明 `actions: ['pick']`，从页面参数取出 `pick`，为每格返回 `new ItemCell(cells[i]).setSlotStyle().onClick(pick, i)`。国际版会提交这张表单。要等确认时才提交，见[选择后再提交](interaction.md#选择后再提交)。
 
-在仓库根目录完成构建后，进入 `examples/native_container` 或 `examples/slot_gallery`，运行 `node ../../bin/bedrock-cui.mjs dev`。两个示例分别展示 15 格和 27 格。后者的游戏测试包仍会在专用世界中覆盖所有桌面木桶布局，木桶内的物品由游戏管理。
+在仓库根目录完成构建后，运行 `npm run example -- native_container` 或 `npm run example -- slot_gallery`。两个示例分别展示 15 格和 27 格。后者的游戏测试包仍会在专用世界中覆盖所有桌面木桶布局，木桶内的物品由游戏管理。
 
 ### 迁移旧实验代码
 

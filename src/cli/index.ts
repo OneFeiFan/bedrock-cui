@@ -1,6 +1,6 @@
 /**
  * bedrock-cui 命令行：
- *   bedrock-cui create <名字>   创建一个基于 sapdon 的项目
+ *   bedrock-cui create <名字>   创建一个基于 Sapdon 的项目
  *   bedrock-cui dev [--port n] [--game [端口]]  在浏览器中预览全部界面；--game：与游戏联动（/connect 后保存即构建并重新加载）
  *   bedrock-cui build [--pack]  构建（交给 sapdon compile；--pack 再打成 .mcaddon）
  */
@@ -11,7 +11,7 @@ import { dev } from './dev.js'
 
 const HELP = `bedrock-cui <命令>
 
-  create <名字>      创建一个基于 sapdon 的项目（含 bedrock-cui 的配置、示例界面与脚本）
+  create <名字>      创建一个基于 Sapdon 的项目（含 bedrock-cui 的配置、示例界面与脚本）
   dev [--port 5173] [--game [19135]]  在浏览器中预览全部界面；--game 与游戏联动
   build [--pack]     构建附加包（sapdon compile）；--pack 同时打成 .mcaddon
 `
@@ -28,7 +28,7 @@ export async function main(argv: string[]): Promise<void> {
         case 'create': {
             if (!rest[0]) throw new Error('用法：bedrock-cui create <名字>')
             const dir = create(rest[0])
-            console.log(`\n已创建 ${dir}\n\n  cd ${path.relative(process.cwd(), dir) || '.'}\n  npm install\n  npm run dev      # 浏览器预览\n  npm run build    # 构建附加包（sapdon）\n`)
+            console.log(`\n已创建 ${dir}\n\n  cd ${path.relative(process.cwd(), dir) || '.'}\n  npm install\n  npm run dev      # 浏览器预览\n  npm run build    # 构建附加包（Sapdon）\n`)
             return
         }
         case 'dev':

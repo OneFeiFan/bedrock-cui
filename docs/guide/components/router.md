@@ -1,6 +1,6 @@
 # Router
 
-`Router` 是一组由服务端切换的子页面：切换时，界面以那一页重新打开，鼠标不动也能连续点击「下一页」。用法见[页面](../pages.md)；只在客户端切换的内容用 [`Tabs`](tabs.md)。
+`Router` 用于国际版表单。切换时，界面以那一页重新打开，鼠标不动也能连续点击「下一页」。用法见[页面](../pages.md)；只在客户端切换的内容用 [`Tabs`](tabs.md)。
 
 ```js preview=book 240x120
 import { Anchor, Color, Image, Label, Next, Page, Prev, Router, Size, defineUI } from 'bedrock-cui'

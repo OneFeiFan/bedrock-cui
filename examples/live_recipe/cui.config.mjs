@@ -1,3 +1,4 @@
+// 国际版表单。过滤列表后的位置会变，提交给脚本的槽号保持不变。
 import {
     Anchor, Color, Flow, Image, Item, ItemCell, Page, RichText, Texture,
     defineConfig, defineUI, icon,
@@ -51,7 +52,10 @@ export const recipe = defineUI({
 })
 
 export default defineConfig({
-    namespace: 'live_recipe', screens: [recipe], compact: true,
-    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'], items,
+    namespace: 'live_recipe',
+    screens: [recipe],
+    compact: true,
+    items,
+    textures: ['../item_icons/res', '../cui_toggle_test/vanilla'],
     preview: { viewport: [296, 158] },
 })

@@ -35,9 +35,9 @@ const props = {
 
 | 用法 | 取值 |
 |---|---|
-| `new Label(greeting)` | 文字 |
-| `new Button().setVisible(joined.not())` | 布尔属性 `joined` 为假时显示，适合在报名成功后隐藏按钮 |
-| `new Image(item)` | 贴图，适合裁剪和染色 |
+| `new Label(greeting)` | [显示文字](text.md#label) |
+| `new Button().setVisible(joined.not())` | 布尔属性 `joined` 为假时显示，适合在报名成功后隐藏[按钮](logic.md#按钮与方法) |
+| `new Image(item)` | [显示贴图](images.md#image)，适合裁剪和染色 |
 | `new ItemRenderer(item)` | 随数据切换的物品外观或贴图 |
 | `icon(item, 16)` | 在 `Text` 中预留 16 像素显示相同图标 |
 | `new ItemCell(item)` | [物品图标和右下角文字](components/item-renderer.md#运行时切换图标) |
@@ -96,14 +96,13 @@ const list = defineUI({
 
 ## 值从哪里来
 
-游戏中，一项 props 的值是行为包脚本调用 `界面.open(玩家, { … })` 时传入的值；没有传入时取默认值：
+| 数据从哪里来 | 打开时 | 已打开后 |
+|---|---|---|
+| 国际版行为包 | `notice.open(player, { joined: false })` | 用 `notice.patch(player, { joined: true })` 更新指定字段 |
+| 国际版持续变化的数据 | 把 [reactive 对象](interaction.md#脚本数据自动更新)传给 `open` | 修改返回的对象，如 `data.joined = true` |
+| 网易客户端 | `self.SetCuiData({"joined": False})` | `self.PatchCuiData({"joined": True})` |
 
-```js
-// 行为包脚本：传入 greeting，其余取默认值
-shop.open(player, { greeting: `你好，${player.name}` })
-```
-
-逻辑中用 `this.名字` 读取 props 的当前值。
+以上写法使用[活动公告](../../examples/notice_board/cui.config.mjs)的报名状态。国际版逻辑可以用 `this.joined` 读取当前值。网易项目在业务确认后更新当前画布。玩家点击提交时仍需检查真实数据。
 
 ## 页面也可以显示 state 与 computed
 

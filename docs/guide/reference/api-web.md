@@ -1,6 +1,6 @@
 # bedrock-cui/web
 
-浏览器预览。
+把页面放进自己的网页，见[嵌入预览](../preview.md#在网页中嵌入预览)。
 
 本页由 `scripts/gen-api-reference.mjs` 生成并与源码核对。详细用法见指南中的相关章节。
 

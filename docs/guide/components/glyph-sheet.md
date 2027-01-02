@@ -26,7 +26,7 @@ export const GI = {
 |---|---|---|---|
 | `page` | 只读 | `number` |  |
 | `glyphs` | 只读 | `Glyph[]` |  |
-| `fileName` | — | `string` | 资源包里的文件名 |
+| `fileName` | 只读 | `string` | 资源包里的文件名 |
 
 **方法**
 

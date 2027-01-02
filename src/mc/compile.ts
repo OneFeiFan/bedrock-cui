@@ -6,7 +6,7 @@
  *     声明全局绑定（#form_text）、集合绑定（#form_button_text）、从控件读属性（#toggle_state），
  *     字符串字面量提升成变量，最后一条 view 绑定写到目标属性；text / texture 写成 '#text' / '#texture'；
  * - 按钮继承 common.button（$pressed_button_name 缺省 button.form_button_click），三种状态各是一个子面板；
- * - 集合项（FormButton）编译成 sapdon 真机验证过的写法：正方形 grid + grid_position + 内层负偏移 + 集合绑定。
+ * - 集合项（FormButton）编译成 Sapdon 真机验证过的写法：正方形 grid + grid_position + 内层负偏移 + 集合绑定。
  */
 import { SOLID_TEXTURE } from '../core/values.js'
 import { slotPrefix } from '../core/slotData.js'

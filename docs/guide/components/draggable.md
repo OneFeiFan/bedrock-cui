@@ -30,8 +30,8 @@ const card = new Panel().setSize(190, 90).setClip().add(map)
 
 | 属性 | 设置方法 | 类型 | 说明 |
 |---|---|---|---|
-| `dragDirection` | `setDragDirection()` | `DragDirection` | 可拖动的轴 |
-| `dragContained` | `setDragContained()` | `boolean` | 限制累计拖动量为 0 到父尺寸减自身尺寸 |
+| `dragDirection` | `setDragDirection(v: DragDirection)` | `DragDirection` | 可拖动的轴 |
+| `dragContained` | `setDragContained(on = true)` | `boolean` | 限制累计拖动量为 0 到父尺寸减自身尺寸 |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。
 <!-- /api -->

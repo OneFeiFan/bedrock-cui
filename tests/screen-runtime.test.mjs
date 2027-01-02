@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Back, Button, Close, Item, Label, Link, Next, Page, Panel, Prev, Router, Tabs, defineUI, _setScreenRuntime } from '../dist/index.js'
+import { Back, Button, Close, Item, Label, Link, Next, Page, Panel, Prev, Router, Tabs, defineUI } from 'bedrock-cui'
+import { _setScreenRuntime } from '../dist/core/screen.js'
 import { CuiApp } from '../dist/node/index.js'
 import { ScreenRuntime } from '../dist/runtime/screenRuntime.js'
 
@@ -805,4 +806,85 @@ test('同一玩家重开同名的不同页面对象时，旧对象不能操作�
     await tick()
     assert.match(platform.shown.at(-1).form.buttons[0].text, /更新$/)
     rt.close(b,P)
+})
+
+test('同一动作既能从方法调用，也能由按钮直接提交，每次仅派发一次', async t => {
+    const { screen, click } = setup({
+        id: 'cui_ui:mixed', actions: ['choose'],
+        methods: { confirm() { this.choose(3) } },
+        page: ({ confirm, choose }) => new Page().add(
+            new Button().onClick(confirm).setSize(16, 16),
+            new Button().onClick(choose, 8).setSize(16, 16).setOffset(20, 0)),
+    })
+    t.after(() => { screen.close(P); _setScreenRuntime(undefined) })
+    const received = []
+    screen.on('choose', (player, i) => received.push([player.id, i]))
+    screen.open(P)
+    await click('confirm')
+    await click('choose')
+    assert.deepEqual(received, [[P.id, 3], [P.id, 8]])
+})
+
+test('材料页逐玩家绑定响应式列表，patch 只接管指定字段，关闭后不再更新', async t => {
+    const { openMaterials } = await import('../examples/shared_page/bedrock.mjs')
+    const { materials } = await import('../examples/shared_page/cui.config.mjs')
+    const { reactive } = await import('bedrock-cui')
+    const platform = fakePlatform(), runtime = new ScreenRuntime(platform)
+    runtime.register({ [materials.id]: materials.build().manifest })
+    _setScreenRuntime(runtime)
+    const second = { id: 'player-2' }
+    t.after(() => { materials.close(P); materials.close(second); _setScreenRuntime(undefined) })
+    const data = openMaterials(P, [{ text: '1', icon: 'textures/items/apple' }])
+    const other = openMaterials(second)
+    const has = value => platform.shown.at(-1).form.buttons.some(b => b.text.endsWith('|' + value))
+    data.cells[0].text = '12'
+    data.cells.push({ text: '42', icon: 'textures/items/apple' })
+    await tick()
+    assert.equal(platform.shown.length, 3)
+    assert.equal(platform.shown.at(-1).player, P)
+    assert.equal(other.amount, 0)
+    assert.equal(data.amount, 2)
+    assert.ok(has('12') && has('42'))
+    materials.patch(P, { title: '覆盖' })
+    await tick()
+    data.title = '失效'
+    data.cells[1].text = '13'
+    await tick()
+    assert.ok(has('覆盖') && has('13'))
+    const replacement = reactive({ title: '新来源' })
+    materials.patch(P, replacement)
+    await tick()
+    replacement.title = '已切换'
+    await tick()
+    assert.ok(has('已切换'))
+    materials.close(P)
+    const n = platform.shown.length
+    replacement.title = '关闭'
+    data.cells.pop()
+    await tick()
+    assert.equal(platform.shown.length, n)
+})
+
+test('state 保留响应式对象，页面切换分支时仅跟踪正在读取的值', async t => {
+    const { reactive } = await import('bedrock-cui')
+    const state = reactive({ useLeft: true, left: { n: 1 }, right: { n: 2 } })
+    let reads = 0
+    const { screen, platform } = setup({
+        id: 'cui_ui:branch',
+        state: () => state,
+        computed: { value() { reads++; return String((this.useLeft ? this.left : this.right).n) } },
+        page: ({ value }) => new Page().add(new Label(value).setSize(30, 12)),
+    })
+    t.after(() => { screen.close(P); _setScreenRuntime(undefined) })
+    screen.open(P)
+    state.useLeft = false
+    await tick()
+    assert.ok(platform.shown.at(-1).form.buttons.some(b => b.text.endsWith('|2')))
+    const before = reads
+    state.left.n = 100
+    await tick()
+    assert.equal(reads, before)
+    state.right.n++
+    await tick()
+    assert.ok(platform.shown.at(-1).form.buttons.some(b => b.text.endsWith('|3')))
 })
