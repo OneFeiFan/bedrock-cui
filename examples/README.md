@@ -40,7 +40,7 @@ npm run example -- notice_board
 | [dynamic_icons](dynamic_icons/cui.config.mjs) | 点击「切换材料」直到出现空位 | 国际版的三处图标共用一个计算属性 |
 | [live_recipe](live_recipe/cui.config.mjs) | 筛选后点最后一格，查看原槽号 4 | 国际版的 `Flow` 跳过空项，`RichText` 排版动态文字 |
 | [form_slots](form_slots/README.md) | 点来源和空位，再取回 | 项目脚本处理两次点选，只改示例数据 |
-| [native_container](native_container/page.mjs) | 查看 15 格的材料、中转和样本区 | [项目配置](native_container/cui.config.mjs)登记两端方块与网易独立容器，普通页用 [renderSlots](native_container/picker.mjs) 本地选格 |
+| [native_container](native_container/page.mjs) | 查看 15 格的材料、中转和样本区 | [项目配置](native_container/cui.config.mjs)登记两端方块与网易独立容器，普通页用 [renderFormSlots](native_container/picker.mjs) 本地选格 |
 | [slot_gallery](slot_gallery/cui.config.mjs) | 对照左边工作台和右边木桶 | 两边共用 27 个槽号和初始摆放，只有木桶操作真实库存 |
 
 原版面板、关闭按钮和文字样式来自 [vanilla.mjs](vanilla.mjs)。复制示例到自己的工程时，同时复制它导入的辅助文件并调整相对路径。网易需要在项目中注册用到的自定义物品。浏览器能验证排版和动作，原生拖拽、分堆和资源包覆盖效果需要在对应游戏中检查。

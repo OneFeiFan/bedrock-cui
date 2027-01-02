@@ -32,7 +32,7 @@
 | 名称 | 种类 | 说明 |
 |---|---|---|
 | `defineContainer` | 函数 | 在页面函数里组合本地开关、说明和真实槽位。返回 ContainerPage。 |
-| `ContainerPage` | 类 | 声明工作区和容量。setPocketLayout 指定携带版排布，renderSlots 将指定布局投影到普通页面，setHopper 设置网易方块漏斗权限。 |
+| `ContainerPage` | 类 | 声明工作区和容量。setPocketLayout 指定携带版排布，renderFormSlots 只为普通页面复用布局与槽号，setHopper 设置网易方块漏斗权限。 |
 | `HopperRules` | 接口 | 网易方块的静态漏斗规则。input 接受布尔值或按面列出的槽号，output 控制能否从底部漏出。 |
 | `SlotGrid` | 类 | 从指定槽号开始按行排列。setCellSize、setGap、setBackground 分别设置边长、间距和格底。 |
 | `Slot` | 类 | 指定槽号的单格，尺寸和格底沿用 SlotGrid 的写法。 |
@@ -155,6 +155,7 @@
 | `PaginateOptions` | 接口 | paginate() 的选项。 |
 | `CuiConfig` | 接口 | 项目配置。screens 登记普通页面，containers 登记原生容器。 |
 | `ContainerEntry` | 类型 | 直接传入页面时生成双端方块容器。限定单端时写 page 和 target，网易独立容器还要写 host 为 standalone。 |
+| `InventoryRoute` | 类型 | inventoryRoutes 的一项。按平台和库存标识检查原生容器或普通页面是否登记，防止重复接管同一库存。 |
 | `NeteaseOptions` | 接口 | 网易画布的 Python 包目录、模块名和携带版页面。 |
 | `CuiPreviewForm` | 接口 | 预览中某个界面的表单数据：title、text、buttons。 |
 | `CuiScreen` | 类型 | 配置中的一个界面：返回根控件的函数，或 { build, routed }。 |

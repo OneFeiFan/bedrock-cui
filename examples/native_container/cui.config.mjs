@@ -10,12 +10,15 @@ export const form = picker(page, [
 ], '材料选择 · 仅预览')
 
 // 同一份布局同时用于两端的方块和网易独立原生容器。
+export const blockId = 'cui_demo:lab_bench'
 export const containersFor = page => [page, { page, target: 'netease', host: 'standalone' }]
 
 export default defineConfig({
     namespace: 'lab_bench_form',
     screens: [form],
     containers: containersFor(page),
+    // 只有方块读写这份库存。材料选择页只预览图标，不登记为库存入口。
+    inventoryRoutes: [{ inventory: blockId, native: page }],
     netease: { scriptDir: 'demo/client' },
     compact: true,
     textures: ['../cui_toggle_test/vanilla'],

@@ -34,6 +34,8 @@ export function compileNeteaseScreen(screen: Screen, options?: LintOptions & { p
 export function compileNeteaseScreen(namespace: string, build: (ui: NeteaseBindings) => Element, options?: LintOptions): NeteaseScreen
 export function compileNeteaseScreen(input: string | Screen, build?: LintOptions | ((ui: NeteaseBindings) => Element),
     options: LintOptions = {}): NeteaseScreen {
+    if (typeof input !== 'string' && !(input instanceof Screen))
+        throw new Error(`${(input as {id?: string})?.id ?? '网易画布'}：普通页面请用 defineUI，原生容器请用 compileContainer`)
     const namespace = typeof input === 'string' ? input : input.id.slice('cui_ui:'.length)
     checkName(namespace)
     const { pocket, ...lint }: LintOptions & { pocket?: Screen } = typeof build === 'object' ? build : options

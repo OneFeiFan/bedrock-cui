@@ -7,7 +7,9 @@
 | 国际版方块 | `compileContainer(page, 'bedrock')` | 游戏读写方块库存 |
 | 网易方块 | `compileContainer(page, 'netease')` | 游戏读写方块库存 |
 | 网易独立原生容器 | `compileContainer(page, 'netease', 'standalone')` | 游戏读写玩家的共享 UI 槽 |
-| 两端普通页面 | [`page.renderSlots()`](#在普通页面中复用布局) | 客户端切换选中状态，项目决定要提交的动作 |
+| 两端普通页面 | [`page.renderFormSlots()`](#在普通页面中复用布局) | 客户端切换选中状态，项目决定要提交的动作 |
+
+**能点选却不能拖动物品时**，先检查项目登记和实际打开的窗口。把原始 `ContainerPage` 登记到 `containers`，让游戏打开方块库存。只在 `screens` 登记 `defineUI`，即使用了同一套槽号和物品贴图，也只能收到页面动作。可以给需要拖拽的方块[声明库存入口](project.md#检查库存入口)，在漏登记时让构建报错。
 
 国际版正式版暂不支持独立原生容器。指定 `'bedrock', 'standalone'` 会报错。已有方块时可明确选择 `'block'`。
 
@@ -95,12 +97,12 @@ console.log(bedrock.block, netease.block, standalone.screenName)
 | 放图文与说明 | 两者都可用[文字控件](text.md)、`Image`、静态 `ItemRenderer`。用 [Scroll](scroll.md) 滚动说明，用 [Draggable](dragging.md) 移动便签，给真实槽位留出独立区域 |
 | 在当前界面切换内容 | 两者都可用 `local`、`ButtonStyle`、[Toggle 和 Tabs](tabs.md) 配合 `Link`。用 [Anim](animation.md) 播放装饰动画 |
 | 显示进度 | 两者都可用 [ProgressBar](timers.md) 显示数值或本地表达式。原生容器没有表单的数据通道 |
-| 显示每一格 | 原生容器用 `Slot`、`SlotGrid` 绑定库存。普通页面通过 `renderSlots` 换成 `ItemCell` 等控件 |
+| 显示每一格 | 原生容器用 `Slot`、`SlotGrid` 绑定库存。普通页面通过 `renderFormSlots` 换成 `ItemCell` 等控件 |
 | 提交点击动作 | 在普通页面绑定 `Button` 或 `ItemCell`。原生容器编译时拒绝表单按钮和表单数据集合 |
 
 ### 容器里的本地开关和进度条
 
-需要在容器里用 [`local()`](interaction.md) 时，用 `defineContainer` 编写页面函数。它返回一个 `ContainerPage`，沿用 `compileContainer` 和 `renderSlots`。已有的静态容器可以继续用 `new ContainerPage(...)`。
+需要在容器里用 [`local()`](interaction.md) 时，用 `defineContainer` 编写页面函数。它返回一个 `ContainerPage`，沿用 `compileContainer` 和 `renderFormSlots`。已有的静态容器可以继续用 `new ContainerPage(...)`。
 
 下面的按钮用来核对清单。点击后进度从四分之一变成满格，再点一次恢复。编译器把操作写成客户端开关和绑定，既不重开窗口，也不向服务端发送动作。
 
@@ -211,7 +213,7 @@ const netease = compileContainer(box, 'netease')
 
 ## 在普通页面中复用布局
 
-将「编写布局」里的 `page` 传给普通页面，在 `renderSlots((i, side, background) => …)` 里为每个槽号返回一个新控件。回调依次收到槽号、边长和可选的格底贴图。只需要槽号时仍可写 `i => …`。默认取经典布局，`page.renderSlots(render, 'pocket')` 取携带版布局。返回的面板可自行定位，原布局保持不变。
+将「编写布局」里的 `page` 传给普通页面，在 `renderFormSlots((i, side, background) => …)` 里为每个槽号返回一个新控件。回调依次收到槽号、边长和可选的格底贴图。只需要槽号时仍可写 `i => …`。默认取经典布局，`page.renderFormSlots(render, 'pocket')` 取携带版布局。返回的面板可自行定位，原布局保持不变。
 
 ```js
 // 接上例
@@ -222,7 +224,7 @@ const picker = defineUI({
     props: { cells: { type: Array, of: Item, max: page.slotCount } },
     page({ cells }) {
         const selected = local(0)
-        return new Page().add(page.renderSlots((i, side) =>
+        return new Page().add(page.renderFormSlots((i, side) =>
             new ItemCell(cells[i], side).setSlotStyle(selected.is(i)).onClick(selected.select(i))
         ))
     },
@@ -235,7 +237,9 @@ const picker = defineUI({
 
 ### 迁移旧实验代码
 
-未发布的 `compileContainer(page, 'bedrock', 'form')` 已移除。保留原来的 `page`，改用上面的 `defineUI` 和 `renderSlots`。删除 `inventory`、`localSources`、`confirmSource` 选项，重新生成界面和脚本清单。旧的 `move` 事件不会自动产生。
+原来的 `page.renderSlots(render, profile)` 保留为兼容写法。做材料选单时只需改名为 `page.renderFormSlots(render, profile)`，回调和返回值不变。需要原生拖拽时，保留原始 `Slot` 和 `SlotGrid`，直接编译容器。将布局副本传给 `compileContainer` 会报错。
+
+未发布的 `compileContainer(page, 'bedrock', 'form')` 已移除。保留原来的 `page`，改用上面的 `defineUI` 和 `renderFormSlots`。删除 `inventory`、`localSources`、`confirmSource` 选项，重新生成界面和脚本清单。旧的 `move` 事件不会自动产生。
 
 需要先点来源再点目标时，可参考[四格示例](../../examples/form_slots/README.md)。该示例用普通的 `tap(i)` 动作，由项目脚本保存选择、校验请求并回传结果。实际操作库存时需要服务端核对玩家、会话、槽位和数量。
 

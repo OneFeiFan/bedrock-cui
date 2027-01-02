@@ -11,7 +11,7 @@ CUI 让开发者用普通 JavaScript 函数写基岩版 JSON UI。页面声明�
 | 写文字和图标 | `Label`、`Image`、`Text` 和 `icon()` | 原生物品外观用 `ItemRenderer`，带数量和点击的格子用 `ItemCell`，国际版运行时排版用 `RichText` |
 | 页面内交互 | `local`、`Tabs` 和 `Link` | `Draggable` 移动控件，国际版需要脚本维护历史时用 `Router` |
 | 连接业务 | `props` 输入、`actions` 输出 | 国际版用 `open`、`patch` 和信号，网易用 `SetCuiData`、`PatchCuiData` 和 `OnAction` |
-| 原生库存操作 | `ContainerPage`、`Slot` 和 `SlotGrid` | 明确选择方块容器或网易独立容器。普通页面用 `renderSlots` 复用布局和编号 |
+| 原生库存操作 | `ContainerPage`、`Slot` 和 `SlotGrid` | 明确选择方块容器或网易独立容器。普通页面用 `renderFormSlots` 复用布局和编号 |
 | 交付 | 浏览器预览、静态检查、`CuiApp` | 独立编译和 `useSapdon` 共用编译流程。原生交互和资源包覆盖效果由对应客户端验收 |
 
 ## 这轮精简了什么

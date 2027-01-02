@@ -25,6 +25,7 @@ export default defineConfig({
     namespace: 'workshop',
     screens: [help],
     containers: [rack],
+    inventoryRoutes: [{ inventory: 'demo:rack', native: rack }],
     netease: { scriptDir: 'demo/client' },
     textures: ['res'],
 })
@@ -42,6 +43,43 @@ export default defineConfig({
 | `{ page: rack, target: 'netease', host: 'standalone' }` | 仅网易独立容器 |
 
 同一个平台和宿主下，一个容器 id 只登记一次。方块和网易独立容器可以登记同一个页面，二者的物品存放位置不同。
+
+## 检查库存入口
+
+上例的 `inventoryRoutes` 声明材料架需要原生拖拽。删掉 `containers: [rack]` 后，`CuiApp.fromConfig` 和 `useSapdon` 都会指出哪个平台、哪份库存和哪个页面缺少登记。只读的说明页或材料预览无需声明。
+
+如果旧方块由脚本保存物品，新方块交给游戏保存，可以按方块 ID 分流。下面的网易项目复用槽号，两个入口各管一份库存。
+
+```js
+import { ContainerPage, Item, ItemCell, Page, Slot, defineConfig, defineUI } from 'bedrock-cui'
+
+const rack = new ContainerPage('rack', '材料架', 1).add(new Slot(0))
+const legacy = defineUI({
+    id: 'cui_ui:legacy_rack',
+    props: { cells: { type: Array, of: Item, max: rack.slotCount } },
+    actions: ['pick'],
+    page: ({ cells, pick }) => new Page().add(rack.renderFormSlots((i, side) =>
+        new ItemCell(cells[i], side).setSlotStyle().onClick(pick, i)
+    )),
+})
+
+export default defineConfig({
+    namespace: 'workshop',
+    screens: [legacy],
+    containers: [{ page: rack, target: 'netease' }],
+    inventoryRoutes: [
+        { inventory: 'demo:old_rack', target: 'netease', form: legacy },
+        { inventory: 'demo:rack', target: 'netease', native: rack },
+    ],
+    netease: { scriptDir: 'demo/client' },
+})
+```
+
+- `inventory` 标识实际读写的库存。两个入口访问同一份物品时要用同一个标识。同一平台的同一标识只能声明一次。把上例的 `demo:old_rack` 改成 `demo:rack` 就会报冲突。
+- `native` 引用 `containers` 中的原始页面，默认检查方块。网易独立容器需同时写 `target: 'netease'` 和 `host: 'standalone'`。`form` 引用 `screens` 中的同一个 `defineUI` 对象，在网易对应普通画布。
+- 省略 `target` 时检查两端。两端入口不同时，分别写 `'bedrock'` 和 `'netease'`。这个选项只限定检查范围，生成哪些页面仍由 `screens` 和 `containers` 决定。
+
+CUI 只能检查已声明的入口。单独调用 `compileContainer` 看不到项目登记。运行时仍需由项目按方块 ID 分流，命中新方块就交给游戏并退出旧脚本的打开逻辑。旧页面的请求也要在服务端核对目标方块，避免旧脚本再写新库存。
 
 ## 选择构建入口
 

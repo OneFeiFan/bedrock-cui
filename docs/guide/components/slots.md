@@ -28,7 +28,7 @@ export default defineConfig({ namespace: 'parts_lab', containers: [box] })
 | 固定排布 | `new ContainerPage(id, title, slotCount)`，用 `add` 加入槽位和说明 |
 | 切换本地开关、显示指定槽的耐久 | [defineContainer](../container.md#容器里的本地开关和进度条) 的 `page(profile, slot)` 返回独立的 `Panel`，`profile` 为 `'classic'` 或 `'pocket'` |
 | 携带版单独排布 | 直接声明时用 `setPocketLayout(panel)`，页面函数中按 `profile` 返回不同排布。每种排布都必须包含所有槽号 |
-| 普通页面沿用排布 | [renderSlots](../container.md#在普通页面中复用布局) 逐格调用 `(index, side, background) => 控件`，保留原槽号和尺寸 |
+| 普通页面沿用排布 | [renderFormSlots](../container.md#在普通页面中复用布局) 逐格调用 `(index, side, background) => 控件`，保留原槽号和尺寸，无法拖拽物品 |
 
 国际版工作区容量为 1–54，网易版为 1–108。每个编号从 0 开始，在每种布局中出现一次。槽位不能重叠、越界、隐藏或放在选项卡里。分组与说明区的约束见[编写布局](../container.md#编写布局)。
 
@@ -52,7 +52,7 @@ export default defineConfig({ namespace: 'parts_lab', containers: [box] })
 | 方法 | 说明 |
 |---|---|
 | `setPocketLayout(panel: Panel)` | 可选的携带版工作区 |
-| `renderSlots(render: RenderSlot, profile: Profile = 'classic')` | 将每格替换为指定控件，返回独立的布局副本 |
+| `renderFormSlots(render: RenderSlot, profile: Profile = 'classic')` | 普通页面只复用布局与槽号 |
 | `layoutFor(profile: Profile)` | 返回指定工作区的原始声明 |
 
 另有所有控件共有的属性与方法，见 [Element](element.md)。

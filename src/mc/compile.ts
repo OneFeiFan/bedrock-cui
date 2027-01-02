@@ -366,6 +366,8 @@ export function compileSnapshots(namespace: string, roots: [string, RNode][], op
         // Text 的行内控件到快照阶段才展开。只在快照上解析，避免双端编译相互污染。
         walk([n], node => {
             const p = node.props
+            if (p.cuiSlotKind === 'native')
+                throw new Error(`${namespace}/${node.path}：原生槽位请用 compileContainer 编译，仅复用布局请用 renderFormSlots()`)
             if (node.type !== 'item_renderer' || !p.itemName) return
             const value = options.resolveItem?.(p.itemName, p.itemIdAux) ?? p.itemIdAux
             if (value === undefined) throw new Error(`${node.path} 的 ${p.itemName} 缺少国际版物品外观，请在 config.items 指定贴图、方块材质或已核对的 idAux`)

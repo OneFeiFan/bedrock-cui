@@ -128,8 +128,40 @@ export class CuiApp {
 
     /** 登记页面，选定编译目标后才执行页面函数。 */
     addScreen(screen: Screen): this {
+        if (screen instanceof ContainerPage)
+            throw new Error(`${screen.id}：原生容器请登记到 containers，不能放入 screens`)
         this.entries.push(screen)
         return this
+    }
+
+    // 只核对项目明确声明的库存。页面同名、共用布局或出现物品图标都不能说明库存相同。
+    private checkInventoryRoutes(routes: CuiConfig['inventoryRoutes']) {
+        const owners = new Map<string, string>()
+        for (const route of routes ?? []) {
+            const {inventory, target, native, form, host} = route
+            if (typeof inventory !== 'string' || !inventory.trim() || inventory !== inventory.trim())
+                throw new Error('inventoryRoutes 需要非空的 inventory 库存标识，首尾不能有空格')
+            if (target !== undefined && target !== 'bedrock' && target !== 'netease')
+                throw new Error(`${inventory}：target 请指定 bedrock 或 netease`)
+            if ((native !== undefined) === (form !== undefined) || (form !== undefined && host !== undefined))
+                throw new Error(`${inventory}：请只指定一个交互入口 native 或 form，只有原生容器可以指定 host`)
+            for (const platform of target ? [target] : ['bedrock', 'netease']) {
+                const key = platform + '/' + inventory
+                const page = native ?? form
+                const entry = (native !== undefined ? 'native ' : 'form ') + (page?.id ?? '缺少页面')
+                if (native !== undefined) {
+                    const kind = host ?? 'block'
+                    if (!(native instanceof ContainerPage) || !this.containers.some(c =>
+                        c.page === native && c.host === kind && (!c.target || c.target === platform)))
+                        throw new Error(`${key} 的 ${entry} 需要原生库存和拖拽。screens 不能提供原生槽位，请将同一个 ContainerPage 登记到 containers（${platform}/${kind}）`)
+                } else if (!(form instanceof Screen) || !this.entries.includes(form)) {
+                    throw new Error(`${key} 的 ${entry} 未登记为普通页面，请将同一个 defineUI 页面放入 screens`)
+                }
+                const previous = owners.get(key)
+                if (previous) throw new Error(`${key} 的库存入口冲突：${previous} 与 ${entry}。同一平台的同一库存只保留一个交互入口，只读页面无需声明`)
+                owners.set(key, entry)
+            }
+        }
     }
 
     /** 由项目配置创建（root = 项目根目录，贴图目录相对于它） */
@@ -142,8 +174,9 @@ export class CuiApp {
                 app.containers.push({ page: entry, host: 'block' })
                 continue
             }
+            if (entry instanceof Screen) throw new Error(`${entry.id}：普通页面请登记到 screens，原生拖拽需要 ContainerPage 和 Slot/SlotGrid`)
             if (!(entry?.page instanceof ContainerPage) || !['bedrock', 'netease'].includes(entry.target)) {
-                throw new Error('containers 请登记 ContainerPage，或指定 page 与 target')
+                throw new Error(`${entry?.page?.id ?? 'containers'}：请登记原始 ContainerPage，或指定 page 与 target。普通页面请登记到 screens`)
             }
             if (entry.host !== undefined && entry.host !== 'block' && !(entry.host === 'standalone' && entry.target === 'netease')) {
                 throw new Error(entry.page.id + '：独立原生容器仅支持网易，请指定 target 为 netease、host 为 standalone')
@@ -153,6 +186,7 @@ export class CuiApp {
         app.compact = config.compact ?? false
         if (Array.isArray(config.screens)) for (const s of config.screens) app.addScreen(s)
         else for (const [panelId, s] of Object.entries(config.screens ?? {})) {
+            if (s instanceof ContainerPage) throw new Error(`${panelId}：原生容器 ${s.id} 请登记到 containers，不能放入 screens`)
             if (s instanceof Screen) {
                 if (s.id !== panelId) throw new Error(`配置中的界面 id「${panelId}」与 defineUI 的 id「${s.id}」不一致`)
                 app.addScreen(s)
@@ -161,6 +195,7 @@ export class CuiApp {
             const { build, routed } = screenOf(s)
             app.entries.push(() => ({ panelId, content: build(), routed }))
         }
+        app.checkInventoryRoutes(config.inventoryRoutes)
         const dirs = (config.textures ?? ['res']).map((d) => path.resolve(root, d))
         app.setTextures(dirs)
         for (const sheet of config.glyphs ?? []) {

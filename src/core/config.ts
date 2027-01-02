@@ -49,6 +49,13 @@ export type ContainerEntry = ContainerPage
     | { page: ContainerPage, target: ContainerTarget, host?: 'block' }
     | { page: ContainerPage, target: 'netease', host: 'standalone' }
 
+/** 按实际库存检查已登记的交互入口。省略 target 时检查两端方块或普通页面。 */
+export type InventoryRoute = { inventory: string } & (
+    | { native: ContainerPage, form?: never, target?: ContainerTarget, host?: 'block' }
+    | { native: ContainerPage, form?: never, target: 'netease', host: 'standalone' }
+    | { form: Screen, native?: never, target?: ContainerTarget, host?: never }
+)
+
 export interface CuiConfig {
     /** 界面文件的命名空间（ui/<namespace>.json） */
     namespace: string
@@ -56,6 +63,8 @@ export interface CuiConfig {
     screens?: Screen[] | Record<string, CuiScreen | Screen>
     /** 原生容器。一个资源包的多个页面由 CUI 合并路由。 */
     containers?: readonly ContainerEntry[]
+    /** 可选的库存入口约束。只读预览无需声明。 */
+    inventoryRoutes?: readonly InventoryRoute[]
     netease?: NeteaseOptions
     /** 国际版让相同的控件定义和表单网格外框共用模板，默认关闭。 */
     compact?: boolean

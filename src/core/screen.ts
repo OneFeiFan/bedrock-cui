@@ -278,6 +278,8 @@ export function expandNavigation(id: string, root: Element, data: unknown, rende
     const queue: Element[] = [root]
     while (queue.length) {
         const el = queue.shift()!
+        if (!containerPrefix && el.props.cuiSlotKind === 'native')
+            throw new Error(`${id}：普通页面不能绑定原生槽位。需要拖拽请将 ContainerPage 登记到 containers，仅复用布局请用 renderFormSlots()`)
         if ((el instanceof Router || el instanceof Tabs) && !groups.some((g) => g.el === el)) {
             const kind = el instanceof Router ? 'router' : 'tabs'
             if (kind === 'router' && !server) throw new Error(id + (containerPrefix ? '：原生容器' : '：网易画布') + '不支持服务端 Router，客户端切换请用 Tabs')

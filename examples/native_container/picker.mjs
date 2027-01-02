@@ -8,7 +8,7 @@ export function picker(layout, items, title = layout.title, profile = 'classic')
         props: { cells: { type: Array, of: Item, max: layout.slotCount, default: items } },
         page({ cells }) {
             const selected = local(0)
-            const body = layout.renderSlots((i, side, background) => {
+            const body = layout.renderFormSlots((i, side, background) => {
                 const cell = new ItemCell(cells[i], side).setSlotStyle(selected.is(i))
                 if (background) cell.setStyle(new ButtonStyle({ default: background }))
                 return cell.onClick(selected.select(i))

@@ -1,6 +1,6 @@
 // 页面与项目配置
 export { defineUI, Screen, Item, type ScreenOptions, type ScreenManifest, type PropSpec, type MethodRef } from './core/screen.js'
-export { defineConfig, type CuiConfig, type ContainerEntry, type CuiScreen, type CuiPreviewForm, type NeteaseOptions } from './core/config.js'
+export { defineConfig, type CuiConfig, type ContainerEntry, type InventoryRoute, type CuiScreen, type CuiPreviewForm, type NeteaseOptions } from './core/config.js'
 export { Page, Router, Tabs, Link, Back, Next, Prev, Close, NavButton, type PageFunction } from './core/pageElements.js'
 export type { ServerPaging } from './core/serverPagesShared.js'
 

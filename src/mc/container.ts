@@ -109,9 +109,14 @@ export class ContainerPage extends Panel {
         return this
     }
 
-    /** 将每格替换为指定控件，返回独立的布局副本。交互由调用方绑定。 */
-    renderSlots(render: RenderSlot, profile: Profile = 'classic'): Panel {
+    /** 普通页面只复用布局与槽号。返回的控件没有原生库存和拖拽能力。 */
+    renderFormSlots(render: RenderSlot, profile: Profile = 'classic'): Panel {
         return renderBody(this.layoutFor(profile), this.slotCount, render)
+    }
+
+    /** @deprecated 仅复用布局。普通页面请改用 renderFormSlots，原生拖拽请直接登记 ContainerPage。 */
+    renderSlots(render: RenderSlot, profile: Profile = 'classic'): Panel {
+        return this.renderFormSlots(render, profile)
     }
 
     /** 返回指定工作区的原始声明。未单独排版时两种模式共用经典工作区。 */
@@ -130,6 +135,7 @@ export class SlotGrid extends Panel {
         super()
         if (![first, columns, rows].every(Number.isSafeInteger) || first < 0 ||
             columns < 1 || rows < 1 || columns * rows > 108) throw new Error('原生槽位索引或行列数无效')
+        this.props.cuiSlotKind = 'native'
         this.setAnchor(Anchor.TOP_LEFT).setSize(columns * cell, rows * cell)
     }
 
@@ -227,6 +233,8 @@ function renderBody(source: Panel, count: number, render: RenderSlot, prefix?: s
             for (const state of Object.values(el.slots() ?? {})) visit(state, true)
             return
         }
+        if (el.props.cuiSlotKind === 'form')
+            throw new Error(`${prefix ?? '工作区'}：renderFormSlots（旧名 renderSlots）已把原生槽位换成普通控件，无法拖拽物品。请用原始 ContainerPage 和 Slot/SlotGrid 编译`)
         if (inState) throw new Error('原生槽位不能放在开关或按钮的状态中')
         if (el.children.length || el.props.padding || el.props.grow || el.minSize || el.maxSize)
             throw new Error('槽位组请用 setCellSize 和 setGap 设置固定尺寸，不可添加子控件')
@@ -249,7 +257,7 @@ function renderBody(source: Panel, count: number, render: RenderSlot, prefix?: s
         groups.push(el)
     }
     visit(body)
-    if (used.size !== count) throw new Error('存在未显示的槽位，快捷转移可能把物品放入隐藏格')
+    if (used.size !== count) throw new Error(`${prefix ?? '工作区'}：存在未显示的槽位，快捷转移可能把物品放入隐藏格。请用 Slot 或 SlotGrid 声明全部槽号，按钮和图标不能代替原生槽位`)
 
     const [root] = layout([snapshotRoot(body, 'body')], {viewport})
     const positions: Rect[] = []
@@ -262,6 +270,8 @@ function renderBody(source: Panel, count: number, render: RenderSlot, prefix?: s
     const cells: Rect[] = []
     groups.forEach((grid, id) => {
         delete grid.props.cuiSlotGroup
+        if (prefix) delete grid.props.cuiSlotKind
+        else grid.props.cuiSlotKind = 'form'
         const rect = positions[id]
         const [w, h] = dimensions(grid)
         if (!rect || rect.w !== w || rect.h !== h) throw new Error('布局隐藏了槽位组或改变了格子尺寸')
@@ -453,8 +463,10 @@ function pocket(ns: string, title: string, width: number, height: number) {
 /** 默认生成方块容器。国际版正式版用 block 接入库存，files 中的自定义画布须在目标版本实测。网易独立原生容器用 standalone。 */
 export function compileContainer(page: ContainerPage, target: ContainerTarget, host?: 'block', options?: {items: ItemSource}): CompiledContainer
 export function compileContainer(page: ContainerPage, target: 'netease', host: 'standalone', options?: {items: ItemSource}): CompiledStandaloneContainer
-export function compileContainer(page: ContainerPage, target: ContainerTarget, host: string = 'block', options?: {items: ItemSource}): CompiledContainer | CompiledStandaloneContainer {
-    if (host === 'form') throw new Error('点选表单请使用 defineUI 和 page.renderSlots() 组合 ItemCell，物品转移由项目处理')
+export function compileContainer(page: ContainerPage | { id?: string }, target: ContainerTarget, host: string = 'block', options?: {items: ItemSource}): CompiledContainer | CompiledStandaloneContainer {
+    if (!(page instanceof ContainerPage))
+        throw new Error(`${page?.id ?? target}：原生拖拽需要原始 ContainerPage 和 Slot/SlotGrid，请勿传入普通页面或 renderFormSlots 的布局副本`)
+    if (host === 'form') throw new Error(`${page.id}：点选表单请使用 defineUI 和 page.renderFormSlots()（旧名 renderSlots）组合 ItemCell，物品转移由项目处理`)
     if (host !== 'block' && host !== 'standalone') throw new Error('未知的容器宿主')
     if (options !== undefined && (!options?.items || Object.keys(options).some(k => k !== 'items')))
         throw new Error('原生容器只接受 items 映射，无需传入表单选项')

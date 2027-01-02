@@ -51,9 +51,21 @@ const monitor = defineContainer({
 compileContainer(monitor, 'netease', 'standalone', { items: { 'demo:chip': 'textures/demo/chip' } })
 const box = new ContainerPage('box', '盒', 2)
 compileContainer(box, 'bedrock').block.components
+box.renderFormSlots(index => new Label(index.toString()))
 box.renderSlots(index => new Label(index.toString()))
+const picker = defineUI({ id: 'cui_ui:picker', page: () => new Page() })
+defineConfig({ namespace: 'inventory', screens: [picker], containers: [box], inventoryRoutes: [
+    { inventory: 'demo:box', native: box, target: 'netease' },
+    { inventory: 'demo:box', form: picker, target: 'bedrock' },
+    // @ts-expect-error 普通页面不能声明原生库存
+    { inventory: 'demo:bad', native: picker },
+    // @ts-expect-error 不能同时接管一个库存
+    { inventory: 'demo:bad', native: box, form: picker },
+    // @ts-expect-error 独立原生容器只支持网易
+    { inventory: 'demo:bad', native: box, target: 'bedrock', host: 'standalone' },
+] })
 // @ts-expect-error 内容函数需要返回一个控件
-box.renderSlots(index => index)
+box.renderFormSlots(index => index)
 // @ts-expect-error 编译原生容器不会生成物品转移表单
 compileContainer(box, 'bedrock', 'form')
 const standalone = compileContainer(box, 'netease', 'standalone')

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { CuiApp } from 'bedrock-cui/node'
-import config, { containersFor } from './cui.config.mjs'
+import config, { blockId as id, containersFor } from './cui.config.mjs'
 import { page as original } from './page.mjs'
 import { wide } from './wide.mjs'
 import { checklist } from './local.mjs'
@@ -15,14 +15,15 @@ const selected = Object.hasOwn(variants, process.argv[3]) ? variants[process.arg
 const destination = process.argv[2]
 if (!destination || destination.startsWith('--')) throw new Error('请指定一个尚不存在的输出目录')
 fs.mkdirSync(destination)
-const id = 'cui_demo:lab_bench'
 const version = [1, 0, 3]
 
 for (const target of ['bedrock', 'netease']) {
     const page = channel ? channelPage(target) : selected
     // 通信实验只编译真实方块。普通示例沿用项目登记的两个宿主。
     const containers = channel ? [page] : page === original ? config.containers : containersFor(page)
-    const app = CuiApp.fromConfig({ ...config, containers }, import.meta.dirname)
+    const app = CuiApp.fromConfig({
+        ...config, containers, inventoryRoutes: [{ inventory: id, native: page, target }],
+    }, import.meta.dirname)
     const { files, textures, issues, blocks, standalone } = app.compileContainers(target)
     const native = blocks[page.id]
     const netease = target === 'netease'
