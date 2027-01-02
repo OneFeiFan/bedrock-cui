@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineUI } from 'bedrock-cui'
+import { defineUI, Element, Screen } from 'bedrock-cui'
 import { finalize } from 'bedrock-cui/internal'
 import { CuiApp } from 'bedrock-cui/node'
 import screen from '../ui/achievements.screen.mjs'
@@ -15,6 +15,14 @@ const labels=h=>h.boxes().filter(b=>b.node.type==='label').flatMap(b=>b.lines??[
 const detail=h=>h.boxes().find(b=>b.node.name.startsWith('details_'))
 const gameScreen=earned=>defineUI({...screen.options,props:{...screen.options.props,demo:{type:Boolean,default:false},earned:{type:String,default:earned}}})
 const dismiss=async(h,type)=>{const v=h.box('map_viewport').rect;await h.clickAt(v.x+3,v.y+v.h-3,type)}
+
+test('standalone project loads its pages through the public entry point',()=>{
+  assert.ok(config.screens.length > 0)
+  for(const page of config.screens){
+    assert.ok(page instanceof Screen, page.id)
+    assert.ok(page.build().root instanceof Element, page.id)
+  }
+})
 
 test('all 34 official nodes, icons and client detail routes compile without diagnostics',()=>{
   const compiled=CuiApp.fromConfig(config,root).compile()

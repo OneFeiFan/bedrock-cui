@@ -26,7 +26,8 @@ test('示例命令、手册和示例索引覆盖仓库里的项目', () => {
 })
 
 for (const dir of readdirSync(examples, { withFileTypes: true })) {
-    if (!dir.isDirectory()) continue
+    // 旧日成就有独立的 package.json。在它自己的 tests/ui.test.mjs 中检查页面入口。
+    if (!dir.isDirectory() || dir.name === 'legacy_achievements') continue
     const url = new URL(dir.name + '/cui.config.mjs', examples)
     if (!existsSync(url)) continue
     test('示例按公开入口加载页面 · ' + dir.name, async () => {
